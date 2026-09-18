@@ -22,8 +22,7 @@
 #include <libdevcore/Exceptions.h>
 #include <libdevcore/Worker.h>
 
-#include <ethash/ethash.hpp>
-#include <ethash/global_context.hpp>
+#include <fdcxhash.h>
 
 namespace dev
 {
@@ -46,7 +45,7 @@ struct EpochContext
     int epochNumber;
     int lightNumItems;
     size_t lightSize;
-    const ethash_hash512* lightCache;
+    const FDCXHash::hash512* lightCache;
     int dagNumItems;
     uint64_t dagSize;
 };

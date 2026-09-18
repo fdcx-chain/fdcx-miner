@@ -206,13 +206,13 @@ void Farm::setWork(WorkPackage const& _newWp)
     // Retrieve appropriate EpochContext
     if (m_currentWp.epoch != _newWp.epoch)
     {
-        ethash::epoch_context _ec = ethash::get_global_epoch_context(_newWp.epoch);
+        FDCXHash::fdcxhash_context* _ec = FDCXHash::get_context(false);
         m_currentEc.epochNumber = _newWp.epoch;
-        m_currentEc.lightNumItems = _ec.light_cache_num_items;
-        m_currentEc.lightSize = ethash::get_light_cache_size(_ec.light_cache_num_items);
-        m_currentEc.dagNumItems = _ec.full_dataset_num_items;
-        m_currentEc.dagSize = ethash::get_full_dataset_size(_ec.full_dataset_num_items);
-        m_currentEc.lightCache = _ec.light_cache;
+        m_currentEc.lightNumItems = _ec->light_cache_num_items;
+        m_currentEc.lightSize = (size_t)_ec->light_cache_num_items * sizeof(FDCXHash::hash512);
+        m_currentEc.dagNumItems = _ec->full_dataset_num_items;
+        m_currentEc.dagSize = (uint64_t)_ec->full_dataset_num_items * sizeof(FDCXHash::hash1024);
+        m_currentEc.lightCache = _ec->light_cache;
 
         for (auto const& miner : m_miners)
             miner->setEpoch(m_currentEc);

@@ -70,9 +70,6 @@ find_package(Boost CONFIG REQUIRED COMPONENTS system filesystem thread)
 hunter_add_package(jsoncpp)
 find_package(jsoncpp CONFIG REQUIRED)
 
-hunter_add_package(ethash)
-find_package(ethash CONFIG REQUIRED)
-
 configureProject()
 
 if(APPLE)
@@ -100,6 +97,8 @@ if(UNIX AND NOT APPLE)
 endif()
 
 cable_add_buildinfo_library(PROJECT_NAME ${PROJECT_NAME})
+
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../fdcx-hash ${CMAKE_CURRENT_BINARY_DIR}/fdcx-hash)
 
 add_subdirectory(libdevcore)
 add_subdirectory(libethcore)

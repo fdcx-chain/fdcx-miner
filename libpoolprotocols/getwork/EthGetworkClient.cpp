@@ -3,7 +3,6 @@
 
 #include <chrono>
 
-#include <ethash/ethash.hpp>
 
 using namespace std;
 using namespace dev;

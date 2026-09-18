@@ -7,7 +7,6 @@
 #include <boost/dll.hpp>
 
 #include <libethcore/Farm.h>
-#include <ethash/ethash.hpp>
 
 #include "CLMiner.h"
 #include "ethash.h"

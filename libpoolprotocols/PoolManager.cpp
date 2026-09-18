@@ -180,15 +180,9 @@ void PoolManager::setClientHandlers()
         {
             m_epochChanges.fetch_add(1, std::memory_order_relaxed);
 
-            // If epoch is valued in workpackage take it
+            // FDCXHash uses a fixed seed -> one static dataset, no epochs.
             if (wp.epoch == -1)
-            {
-                if (m_currentWp.block >= 0)
-                    m_currentWp.epoch = m_currentWp.block / 30000;
-                else
-                    m_currentWp.epoch = ethash::find_epoch_number(
-                        ethash::hash256_from_bytes(m_currentWp.seed.data()));
-            }
+                m_currentWp.epoch = 0;
         }
         else
         {

@@ -1,7 +1,6 @@
 #include <cstdint>
 #include <fdcxminer/buildinfo.h>
 #include <libdevcore/Log.h>
-#include <ethash/ethash.hpp>
 
 #include "EthStratumClient.h"
 

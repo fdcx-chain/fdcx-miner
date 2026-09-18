@@ -8,5 +8,5 @@ set(SOURCES
 )
 
 add_library(poolprotocols ${SOURCES})
-target_link_libraries(poolprotocols PRIVATE devcore fdcxminer-buildinfo ethash::ethash Boost::system jsoncpp_static)
+target_link_libraries(poolprotocols PRIVATE devcore fdcxminer-buildinfo Boost::system jsoncpp_static)
 target_include_directories(poolprotocols PRIVATE ..)

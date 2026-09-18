@@ -1,15 +1,12 @@
+#include <cstdint>
 #include <ethminer/buildinfo.h>
 #include <libdevcore/Log.h>
 #include <ethash/ethash.hpp>
 
 #include "EthStratumClient.h"
 
-#ifdef _WIN32
-// Needed for certificates validation on TLS connections
-#include <wincrypt.h>
-#endif
-
 using boost::asio::ip::tcp;
+using namespace boost::placeholders;
 
 EthStratumClient::EthStratumClient(int worktimeout, int responsetimeout)
   : PoolClient(),
@@ -37,72 +34,8 @@ EthStratumClient::EthStratumClient(int worktimeout, int responsetimeout)
 void EthStratumClient::init_socket()
 {
     // Prepare Socket
-    if (m_conn->SecLevel() != SecureLevel::NONE)
-    {
-        boost::asio::ssl::context::method method = boost::asio::ssl::context::tls_client;
-        if (m_conn->SecLevel() == SecureLevel::TLS12)
-            method = boost::asio::ssl::context::tlsv12;
-
-        boost::asio::ssl::context ctx(method);
-        m_securesocket = std::make_shared<boost::asio::ssl::stream<boost::asio::ip::tcp::socket>>(
-            m_io_service, ctx);
-        m_socket = &m_securesocket->next_layer();
-
-        if (getenv("SSL_NOVERIFY"))
-        {
-            m_securesocket->set_verify_mode(boost::asio::ssl::verify_none);
-        }
-        else
-        {
-            m_securesocket->set_verify_mode(boost::asio::ssl::verify_peer);
-            m_securesocket->set_verify_callback(
-                make_verbose_verification(boost::asio::ssl::rfc2818_verification(m_conn->Host())));
-        }
-#ifdef _WIN32
-        HCERTSTORE hStore = CertOpenSystemStore(0, "ROOT");
-        if (hStore == nullptr)
-        {
-            return;
-        }
-
-        X509_STORE* store = X509_STORE_new();
-        PCCERT_CONTEXT pContext = nullptr;
-        while ((pContext = CertEnumCertificatesInStore(hStore, pContext)) != nullptr)
-        {
-            X509* x509 = d2i_X509(
-                nullptr, (const unsigned char**)&pContext->pbCertEncoded, pContext->cbCertEncoded);
-            if (x509 != nullptr)
-            {
-                X509_STORE_add_cert(store, x509);
-                X509_free(x509);
-            }
-        }
-
-        CertFreeCertificateContext(pContext);
-        CertCloseStore(hStore, 0);
-
-        SSL_CTX_set_cert_store(ctx.native_handle(), store);
-#else
-        char* certPath = getenv("SSL_CERT_FILE");
-        try
-        {
-            ctx.load_verify_file(certPath ? certPath : "/etc/ssl/certs/ca-certificates.crt");
-        }
-        catch (...)
-        {
-            cwarn << "Failed to load ca certificates. Either the file "
-                     "'/etc/ssl/certs/ca-certificates.crt' does not exist";
-            cwarn << "or the environment variable SSL_CERT_FILE is set to an invalid or "
-                     "inaccessible file.";
-            cwarn << "It is possible that certificate verification can fail.";
-        }
-#endif
-    }
-    else
-    {
-        m_nonsecuresocket = std::make_shared<boost::asio::ip::tcp::socket>(m_io_service);
-        m_socket = m_nonsecuresocket.get();
-    }
+    m_nonsecuresocket = std::make_shared<boost::asio::ip::tcp::socket>(m_io_service);
+    m_socket = m_nonsecuresocket.get();
 
     // Activate keep alive to detect disconnects
     unsigned int keepAlive = 10000;
@@ -190,26 +123,8 @@ void EthStratumClient::disconnect()
         {
             boost::system::error_code sec;
 
-            if (m_conn->SecLevel() != SecureLevel::NONE)
-            {
-                // This will initiate the exchange of "close_notify" message among parties.
-                // If both client and server are connected then we expect the handler with success
-                // As there may be a connection issue we also endorse a timeout
-                m_securesocket->async_shutdown(
-                    m_io_strand.wrap(boost::bind(&EthStratumClient::onSSLShutdownCompleted, this,
-                        boost::asio::placeholders::error)));
-                enqueue_response_plea();
-
-
-                // Rest of disconnection is performed asynchronously
-                DEV_BUILD_LOG_PROGRAMFLOW(cnote, "EthStratumClient::disconnect() end");
-                return;
-            }
-            else
-            {
-                m_nonsecuresocket->shutdown(boost::asio::ip::tcp::socket::shutdown_both, sec);
-                m_socket->close();
-            }
+            m_nonsecuresocket->shutdown(boost::asio::ip::tcp::socket::shutdown_both, sec);
+            m_socket->close();
         }
         catch (std::exception const& _e)
         {
@@ -223,13 +138,6 @@ void EthStratumClient::disconnect()
 
 void EthStratumClient::disconnect_finalize()
 {
-    if (m_securesocket && m_securesocket->lowest_layer().is_open())
-    {
-        // Manage error code if layer is already shut down
-        boost::system::error_code ec;
-        m_securesocket->lowest_layer().shutdown(boost::asio::ip::tcp::socket::shutdown_both, ec);
-        m_securesocket->lowest_layer().close();
-    }
     m_socket = nullptr;
     m_nonsecuresocket = nullptr;
 
@@ -341,16 +249,8 @@ void EthStratumClient::start_connect()
         m_solution_submitted_max_id = 0;
 
         // Start connecting async
-        if (m_conn->SecLevel() != SecureLevel::NONE)
-        {
-            m_securesocket->lowest_layer().async_connect(m_endpoint,
-                m_io_strand.wrap(boost::bind(&EthStratumClient::connect_handler, this, _1)));
-        }
-        else
-        {
-            m_socket->async_connect(m_endpoint,
-                m_io_strand.wrap(boost::bind(&EthStratumClient::connect_handler, this, _1)));
-        }
+        m_socket->async_connect(m_endpoint,
+            m_io_strand.wrap(boost::bind(&EthStratumClient::connect_handler, this, _1)));
     }
     else
     {
@@ -407,17 +307,6 @@ void EthStratumClient::workloop_timer_elapsed(const boost::system::error_code& e
                     // asynchronous connection operations are cancelled.
                     m_socket->close();
                     return;
-                }
-
-                // This is set for SSL disconnection
-                if (m_disconnecting.load(std::memory_order_relaxed) &&
-                    (m_conn->SecLevel() != SecureLevel::NONE))
-                {
-                    if (m_securesocket->lowest_layer().is_open())
-                    {
-                        m_securesocket->lowest_layer().close();
-                        return;
-                    }
                 }
             }
         }
@@ -518,56 +407,8 @@ void EthStratumClient::connect_handler(const boost::system::error_code& ec)
         cnote << "Socket connected to " << ActiveEndPoint();
 #endif
 
-    if (m_conn->SecLevel() != SecureLevel::NONE)
-    {
-        boost::system::error_code hec;
-        m_securesocket->lowest_layer().set_option(boost::asio::socket_base::keep_alive(true));
-        m_securesocket->lowest_layer().set_option(tcp::no_delay(true));
-
-        m_securesocket->handshake(boost::asio::ssl::stream_base::client, hec);
-
-        if (hec)
-        {
-            cwarn << "SSL/TLS Handshake failed: " << hec.message();
-            if (hec.value() == 337047686)
-            {  // certificate verification failed
-                cwarn << "This can have multiple reasons:";
-                cwarn << "* Root certs are either not installed or not found";
-                cwarn << "* Pool uses a self-signed certificate";
-                cwarn << "* Pool hostname you're connecting to does not match the CN registered "
-                         "for the certificate.";
-                cwarn << "Possible fixes:";
-#ifndef _WIN32
-                cwarn << "* Make sure the file '/etc/ssl/certs/ca-certificates.crt' exists and "
-                         "is accessible";
-                cwarn << "* Export the correct path via 'export "
-                         "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt' to the correct "
-                         "file";
-                cwarn << "  On most systems you can install the 'ca-certificates' package";
-                cwarn << "  You can also get the latest file here: "
-                         "https://curl.haxx.se/docs/caextract.html";
-#endif
-                cwarn << "* Double check hostname in the -P argument.";
-                cwarn << "* Disable certificate verification all-together via environment "
-                         "variable. See ethminer --help for info about environment variables";
-                cwarn << "If you do the latter please be advised you might expose yourself to the "
-                         "risk of seeing your shares stolen";
-            }
-
-            // This is a fatal error
-            // No need to try other IPs as the certificate is based on host-name
-            // not ip address. Trying other IPs would end up with the very same error.
-            m_conn->MarkUnrecoverable();
-            m_io_service.post(m_io_strand.wrap(boost::bind(&EthStratumClient::disconnect, this)));
-            DEV_BUILD_LOG_PROGRAMFLOW(cnote, "EthStratumClient::connect_handler() end2");
-            return;
-        }
-    }
-    else
-    {
-        m_nonsecuresocket->set_option(boost::asio::socket_base::keep_alive(true));
-        m_nonsecuresocket->set_option(tcp::no_delay(true));
-    }
+    m_nonsecuresocket->set_option(boost::asio::socket_base::keep_alive(true));
+    m_nonsecuresocket->set_option(tcp::no_delay(true));
 
     // Clean buffer from any previous stale data
     m_sendBuffer.consume(4096);
@@ -1654,18 +1495,9 @@ void EthStratumClient::submitSolution(const Solution& solution)
 
 void EthStratumClient::recvSocketData()
 {
-    if (m_conn->SecLevel() != SecureLevel::NONE)
-    {
-        async_read(*m_securesocket, m_recvBuffer, boost::asio::transfer_at_least(1),
-            m_io_strand.wrap(boost::bind(&EthStratumClient::onRecvSocketDataCompleted, this,
-                boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
-    }
-    else
-    {
-        async_read(*m_nonsecuresocket, m_recvBuffer, boost::asio::transfer_at_least(1),
-            m_io_strand.wrap(boost::bind(&EthStratumClient::onRecvSocketDataCompleted, this,
-                boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
-    }
+    async_read(*m_nonsecuresocket, m_recvBuffer, boost::asio::transfer_at_least(1),
+        m_io_strand.wrap(boost::bind(&EthStratumClient::onRecvSocketDataCompleted, this,
+            boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
 }
 
 void EthStratumClient::onRecvSocketDataCompleted(
@@ -1769,12 +1601,7 @@ void EthStratumClient::onRecvSocketDataCompleted(
                 m_conn->MarkUnrecoverable();
             }
 
-            if ((ec.category() == boost::asio::error::get_ssl_category()) &&
-                (ERR_GET_REASON(ec.value()) == SSL_RECEIVED_SHUTDOWN))
-            {
-                cnote << "SSL Stream remotely closed by " << m_conn->Host();
-            }
-            else if (ec == boost::asio::error::eof)
+            if (ec == boost::asio::error::eof)
             {
                 cnote << "Connection remotely closed by " << m_conn->Host();
             }
@@ -1819,18 +1646,9 @@ void EthStratumClient::sendSocketData()
         delete line;
     }
 
-    if (m_conn->SecLevel() != SecureLevel::NONE)
-    {
-        async_write(*m_securesocket, m_sendBuffer,
-            m_io_strand.wrap(boost::bind(&EthStratumClient::onSendSocketDataCompleted, this,
-                boost::asio::placeholders::error)));
-    }
-    else
-    {
-        async_write(*m_nonsecuresocket, m_sendBuffer,
-            m_io_strand.wrap(boost::bind(&EthStratumClient::onSendSocketDataCompleted, this,
-                boost::asio::placeholders::error)));
-    }
+    async_write(*m_nonsecuresocket, m_sendBuffer,
+        m_io_strand.wrap(boost::bind(&EthStratumClient::onSendSocketDataCompleted, this,
+            boost::asio::placeholders::error)));
 }
 
 void EthStratumClient::onSendSocketDataCompleted(const boost::system::error_code& ec)
@@ -1840,13 +1658,6 @@ void EthStratumClient::onSendSocketDataCompleted(const boost::system::error_code
         m_sendBuffer.consume(m_sendBuffer.capacity());
         m_txQueue.consume_all([](std::string* l) { delete l; });
         m_txPending.store(false, std::memory_order_relaxed);
-
-        if ((ec.category() == boost::asio::error::get_ssl_category()) &&
-            (SSL_R_PROTOCOL_IS_SHUTDOWN == ERR_GET_REASON(ec.value())))
-        {
-            cnote << "SSL Stream error : " << ec.message();
-            m_io_service.post(m_io_strand.wrap(boost::bind(&EthStratumClient::disconnect, this)));
-        }
 
         if (isConnected())
         {
@@ -1866,13 +1677,6 @@ void EthStratumClient::onSendSocketDataCompleted(const boost::system::error_code
         else
             sendSocketData();
     }
-}
-
-void EthStratumClient::onSSLShutdownCompleted(const boost::system::error_code& ec)
-{
-    (void)ec;
-    clear_response_pleas();
-    m_io_service.post(m_io_strand.wrap(boost::bind(&EthStratumClient::disconnect_finalize, this)));
 }
 
 void EthStratumClient::enqueue_response_plea()

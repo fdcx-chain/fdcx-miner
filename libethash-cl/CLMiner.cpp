@@ -3,6 +3,7 @@
 /// @file
 /// @copyright GNU General Public License
 
+#include <cstdint>
 #include <boost/dll.hpp>
 
 #include <libethcore/Farm.h>

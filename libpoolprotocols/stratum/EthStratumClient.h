@@ -1,10 +1,10 @@
 #pragma once
 
+#include <cstdint>
 #include <iostream>
 
 #include <boost/array.hpp>
 #include <boost/asio.hpp>
-#include <boost/asio/ssl.hpp>
 #include <boost/bind.hpp>
 #include <boost/lockfree/queue.hpp>
 
@@ -21,32 +21,6 @@
 using namespace std;
 using namespace dev;
 using namespace dev::eth;
-
-template <typename Verifier>
-class verbose_verification
-{
-public:
-    verbose_verification(Verifier verifier) : verifier_(verifier) {}
-
-    bool operator()(bool preverified, boost::asio::ssl::verify_context& ctx)
-    {
-        char subject_name[256];
-        X509* cert = X509_STORE_CTX_get_current_cert(ctx.native_handle());
-        X509_NAME_oneline(X509_get_subject_name(cert), subject_name, 256);
-        bool verified = verifier_(preverified, ctx);
-#ifdef DEV_BUILD
-        cnote << "Certificate: " << subject_name << " " << (verified ? "Ok" : "Failed");
-#else
-        if (!verified)
-            cnote << "Certificate: " << subject_name << " "
-                  << "Failed";
-#endif
-        return verified;
-    }
-
-private:
-    Verifier verifier_;
-};
 
 class EthStratumClient : public PoolClient
 {
@@ -105,7 +79,6 @@ private:
     void send(Json::Value const& jReq);
     void sendSocketData();
     void onSendSocketDataCompleted(const boost::system::error_code& ec);
-    void onSSLShutdownCompleted(const boost::system::error_code& ec);
 
     std::atomic<bool> m_disconnecting = {false};
     std::atomic<bool> m_connecting = {false};
@@ -132,7 +105,6 @@ private:
     // Use shared ptrs to avoid crashes due to async_writes
     // see
     // https://stackoverflow.com/questions/41526553/can-async-write-cause-segmentation-fault-when-this-is-deleted
-    std::shared_ptr<boost::asio::ssl::stream<boost::asio::ip::tcp::socket>> m_securesocket;
     std::shared_ptr<boost::asio::ip::tcp::socket> m_nonsecuresocket;
 
     boost::asio::streambuf m_sendBuffer;
@@ -152,11 +124,4 @@ private:
     std::queue<boost::asio::ip::basic_endpoint<boost::asio::ip::tcp>> m_endpoints;
 
     unsigned m_solution_submitted_max_id;  // maximum json id we used to send a solution
-
-    ///@brief Auxiliary function to make verbose_verification objects.
-    template <typename Verifier>
-    verbose_verification<Verifier> make_verbose_verification(Verifier verifier)
-    {
-        return verbose_verification<Verifier>(verifier);
-    }
 };

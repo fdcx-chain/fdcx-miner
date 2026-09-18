@@ -1,3 +1,4 @@
+#include <cstdint>
 #include "ApiServer.h"
 
 #include <ethminer/buildinfo.h>

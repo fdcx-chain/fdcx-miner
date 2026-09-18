@@ -18,6 +18,13 @@ find_package(CLI11 CONFIG REQUIRED)
 
 target_link_libraries(ethminer PRIVATE ethcore poolprotocols devcore ethminer-buildinfo CLI11::CLI11 Boost::system Boost::thread)
 
+if(MINGW)
+	target_link_options(ethminer PRIVATE -Wl,--allow-multiple-definition)
+endif()
+if(WIN32)
+	target_link_libraries(ethminer PRIVATE ws2_32 mswsock)
+endif()
+
 if(ETHDBUS)
 	find_package(PkgConfig)
 	set( ENV{PKG_CONFIG_PATH} "$ENV{PKG_CONFIG_PATH}:/usr/lib/x86_64-linux-gnu/pkgconfig" )

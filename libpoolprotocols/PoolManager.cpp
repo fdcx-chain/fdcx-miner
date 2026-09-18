@@ -1,3 +1,4 @@
+#include <cstdint>
 #include <chrono>
 
 #include "PoolManager.h"

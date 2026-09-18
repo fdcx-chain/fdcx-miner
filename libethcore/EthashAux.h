@@ -17,11 +17,13 @@
 
 #pragma once
 
+#include <cstdint>
 #include <libdevcore/Common.h>
 #include <libdevcore/Exceptions.h>
 #include <libdevcore/Worker.h>
 
 #include <ethash/ethash.hpp>
+#include <ethash/global_context.hpp>
 
 namespace dev
 {

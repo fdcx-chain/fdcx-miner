@@ -15,6 +15,7 @@
     along with ethminer.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include <cstdint>
 #include <algorithm>
 #include <iostream>
 #include <map>

@@ -1,3 +1,4 @@
+#include <cstdint>
 #include <libdevcore/Log.h>
 #include <chrono>
 

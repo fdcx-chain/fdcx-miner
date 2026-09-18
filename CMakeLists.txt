@@ -119,7 +119,7 @@ if (APICORE)
     add_subdirectory(libapicore)
 endif()
 
-add_subdirectory(ethminer)
+add_subdirectory(fdcxminer)
 
 
 if(WIN32)

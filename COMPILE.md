@@ -62,14 +62,26 @@ It loads `fdcxhash.cl` from the working directory (CMake copies it next to the b
 
 ## Full miner
 
-The GPU miner (ethminer-based) builds with the same toolchains; OpenCL is required, CUDA is optional (NVIDIA-only, higher hashrate). Dependencies (Boost, jsoncpp, OpenSSL, CLI11, ethash) are built from source by Hunter into `~/.hunter`. Configure from this directory:
+The GPU miner (ethminer-based); OpenCL is required, CUDA is optional (NVIDIA-only, higher hashrate). Boost, jsoncpp, CLI11 and ethash are built from source by Hunter into `~/.hunter`; OpenCL comes from the system/driver.
+
+**Linux (Debian/Ubuntu):**
 
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DUSE_SYS_OPENCL=ON   # add -DETHASHCUDA=ON for CUDA
+sudo apt install build-essential cmake ninja-build ocl-icd-opencl-dev opencl-headers
+cd src/fdcx-miner
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSE_SYS_OPENCL=ON -DETHASHCUDA=OFF -DBINKERN=OFF -DAPICORE=OFF
 cmake --build build
 ```
 
-`-DUSE_SYS_OPENCL=ON` links the OpenCL loader + headers from the system/driver instead of building the ICD loader from source (the runtime is the GPU driver regardless).
+**Windows (MSYS2 MINGW64 shell):**
+
+```bash
+cd src/fdcx-miner
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSE_SYS_OPENCL=ON -DETHASHCUDA=OFF -DBINKERN=OFF -DAPICORE=OFF
+cmake --build build
+```
+
+Add `-DETHASHCUDA=ON` for CUDA. `-DUSE_SYS_OPENCL=ON` links the OpenCL loader + headers from the system/driver instead of building the ICD from source (the runtime is the GPU driver regardless). On **CMake ≥ 4**, prefix both `cmake` calls with `CMAKE_POLICY_VERSION_MINIMUM=3.5` and add `-Wno-deprecated -Wno-dev` — see below.
 
 ### Build-env requirements (CMake 4 / GCC 16)
 

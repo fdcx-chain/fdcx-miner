@@ -9,6 +9,7 @@ set(EXECUTABLE ethminer)
 file(GLOB HEADERS "*.h")
 
 add_executable(${EXECUTABLE} ${SRC_LIST} ${HEADERS})
+set_target_properties(${EXECUTABLE} PROPERTIES OUTPUT_NAME fdcx-miner)
 if(MSVC)
 	target_sources(${EXECUTABLE} PRIVATE ethminer.rc)
 endif()

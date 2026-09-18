@@ -215,7 +215,7 @@ public:
     {
         std::queue<string> warnings;
 
-        CLI::App app("Ethminer - GPU Ethash miner");
+        CLI::App app("fdcx-miner - FDCXHash GPU miner");
 
         bool bhelp = false;
         string shelpExt;
@@ -760,12 +760,12 @@ public:
 
     void help()
     {
-        cout << "Ethminer - GPU ethash miner" << endl
-             << "minimal usage : ethminer [DEVICES_TYPE] [OPTIONS] -P... [-P...]" << endl
+        cout << "fdcx-miner - FDCXHash GPU miner" << endl
+             << "minimal usage : fdcx-miner [DEVICES_TYPE] [OPTIONS] -P... [-P...]" << endl
              << endl
              << "Devices type options :" << endl
              << endl
-             << "    By default ethminer will try to use all devices types" << endl
+             << "    By default fdcx-miner will try to use all devices types" << endl
              << "    it can detect. Optionally you can limit this behavior" << endl
              << "    setting either of the following options" << endl
 #if ETH_ETHASHCL
@@ -1315,7 +1315,7 @@ int main(int argc, char** argv)
     auto* bi = ethminer_get_buildinfo();
     cout << endl
          << endl
-         << "ethminer " << bi->project_version << endl
+         << "fdcx-miner " << bi->project_version << endl
          << "Build: " << bi->system_name << "/" << bi->build_type << "/" << bi->compiler_id << endl
          << endl;
 

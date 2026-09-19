@@ -498,6 +498,9 @@ void FdcxSoloClient::processResponse(Json::Value& jRes)
             if (m_onSolutionAccepted)
                 m_onSolutionAccepted(std::chrono::milliseconds(0), 0, false);
             cnote << EthGreen << "Block accepted by the network" << EthReset;
+            // Advance to the next height immediately instead of waiting for the poll timer,
+            // so we stop mining the just-solved height.
+            requestTemplate();
         }
         else
         {
@@ -610,6 +613,13 @@ void FdcxSoloClient::buildWork(Json::Value& tmpl)
 
 void FdcxSoloClient::submitSolution(const Solution& solution)
 {
+    // On a fresh min-difficulty chain the GPU finds many valid nonces for the same job;
+    // only the first can win the height (the rest return "inconclusive"). Submit one block
+    // per job to avoid flooding the node and log.
+    if (solution.work.job == m_lastSubmittedJob)
+        return;
+    m_lastSubmittedJob = solution.work.job;
+
     // Rebuild the block: header (with the winning nonce) + txcount(1) + coinbase.
     std::array<uint8_t, 80> hdr = solution.work.header80;
     uint32_t nonce = (uint32_t)solution.nonce;

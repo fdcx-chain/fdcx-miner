@@ -1,9 +1,9 @@
 /*
-    fdcxhash.cl — FDCXHash (FishHash + BLAKE3, Bitcoin 80-byte header) OpenCL kernels.
+    fdcxhash.cl - FDCXHash (FishHash + BLAKE3, Bitcoin 80-byte header) OpenCL kernels.
     Part of fdcx-miner (GPL-3.0), FearDC 2026.
 
     Correctness-first port: 1 work-item = 1 hash (search) / 1 dataset item (DAG gen).
-    No cooperative-thread optimization yet — that comes after KAT passes.
+    No cooperative-thread optimization yet - that comes after KAT passes.
 
     Ground truth: src/fdcx-hash (FDCXHash CPU). Keccak-512 = original Keccak
     (0x01 pad, rate 72), matching src/fdcx-hash/3rdParty/keccak.c.
@@ -17,7 +17,7 @@
 // dag item count + cache item count are passed as kernel args.
 
 // =====================================================================
-//  Keccak-f1600 + Keccak-512 (64-byte input) — original Keccak domain
+//  Keccak-f1600 + Keccak-512 (64-byte input) - original Keccak domain
 // =====================================================================
 __constant ulong keccak_rc[24] = {
     0x0000000000000001UL,0x0000000000008082UL,0x800000000000808aUL,0x8000000080008000UL,
@@ -155,7 +155,7 @@ static void blake3_hash(const uchar* in, uint len, uint out[16], int want_words)
 static inline uint fnv1(uint u, uint v) { return (u * FNV_PRIME) ^ v; }
 
 // =====================================================================
-//  Dataset item calculation (1024-bit) — mirrors calculate_dataset_item_1024
+//  Dataset item calculation (1024-bit) - mirrors calculate_dataset_item_1024
 //  light cache is __global uint* (16 uints per hash512 item).
 // =====================================================================
 
@@ -332,5 +332,122 @@ __kernel void search(uint start_nonce, __global const uchar* header80,
     if (top <= target_top) {
         uint slot = atomic_inc(&out[0]);
         if (slot < 15) out[1+slot] = nonce;
+    }
+}
+
+// =====================================================================
+//  Cooperative path: COOP threads share one hash (coalesced quarter-item reads).
+//  Each lane owns 8 uints (one 256-bit quarter) of the 1024-bit mix; only the 3
+//  round indices, the seed and the final collapse cross lanes via __local.
+// =====================================================================
+#ifndef COOP
+#define COOP 4
+#endif
+#define COOP_MAX_SLOTS 64  // local size = COOP * slots, slots <= 64  (=> local <= 256)
+
+// out8 is valid on lane 0 only. Lseed[slot*16+i], Lp[slot*3+i], Lmh[slot*8+i].
+static void fdcx_full_hash_coop(
+        __global const uchar* header80, uint nonce,
+        __global const uint* d0, __global const uint* d1,
+        __global const uint* d2, __global const uint* d3,
+        uint items_per_buf, uint dag_items, uint lane, uint slot,
+        __local uint* Lseed, __local uint* Lp, __local uint* Lmh, uint out8[8]) {
+    // lane 0: seed = BLAKE3(header80 with nonce at 76..79)
+    if (lane == 0) {
+        uchar hdr[80];
+        for (int i=0;i<76;i++) hdr[i]=header80[i];
+        hdr[76]=(uchar)(nonce&0xff); hdr[77]=(uchar)((nonce>>8)&0xff);
+        hdr[78]=(uchar)((nonce>>16)&0xff); hdr[79]=(uchar)((nonce>>24)&0xff);
+        uint seed[16];
+        blake3_hash(hdr, 80, seed, 16);
+        for (int i=0;i<16;i++) Lseed[slot*16+i]=seed[i];
+    }
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    // mix1024 = {seed,seed}; lane owns mix[8*lane .. 8*lane+7] = seed[(8*lane+j)&15]
+    uint m[8];
+    for (int j=0;j<8;j++) m[j] = Lseed[slot*16 + ((8*lane+j)&15)];
+
+    for (uint a=0; a<ACCESSES; a++) {
+        // indices from global mix[0],mix[4] (lane 0) and mix[8] (lane 1)
+        if (lane==0) { Lp[slot*3+0]=m[0]; Lp[slot*3+1]=m[4]; }
+        if (lane==1) { Lp[slot*3+2]=m[0]; }
+        barrier(CLK_LOCAL_MEM_FENCE);
+        uint p0 = Lp[slot*3+0] % dag_items;
+        uint p1 = Lp[slot*3+1] % dag_items;
+        uint p2 = Lp[slot*3+2] % dag_items;
+        barrier(CLK_LOCAL_MEM_FENCE);
+        __global const uint* f0 = dag_item(p0, items_per_buf, d0,d1,d2,d3) + 8*lane;
+        __global const uint* f1 = dag_item(p1, items_per_buf, d0,d1,d2,d3) + 8*lane;
+        __global const uint* f2 = dag_item(p2, items_per_buf, d0,d1,d2,d3) + 8*lane;
+        uint F0[8],F1[8],F2[8];
+        for (int j=0;j<8;j++) { F0[j]=f0[j]; F1[j]=fnv1(m[j],f1[j]); F2[j]=m[j]^f2[j]; }
+        for (int mm=0;mm<4;mm++) {
+            ulong a0=(ulong)F0[2*mm]|((ulong)F0[2*mm+1]<<32);
+            ulong a1=(ulong)F1[2*mm]|((ulong)F1[2*mm+1]<<32);
+            ulong a2=(ulong)F2[2*mm]|((ulong)F2[2*mm+1]<<32);
+            ulong r=a0*a1+a2;
+            m[2*mm]=(uint)(r&0xffffffffUL); m[2*mm+1]=(uint)(r>>32);
+        }
+    }
+    // collapse: lane L owns groups 2L (m[0..3]) and 2L+1 (m[4..7])
+    uint h1=fnv1(m[0],m[1]); h1=fnv1(h1,m[2]); Lmh[slot*8+2*lane]  =fnv1(h1,m[3]);
+    uint g1=fnv1(m[4],m[5]); g1=fnv1(g1,m[6]); Lmh[slot*8+2*lane+1]=fnv1(g1,m[7]);
+    barrier(CLK_LOCAL_MEM_FENCE);
+
+    if (lane==0) {
+        uchar fin[96];
+        for (int i=0;i<16;i++){ uint s=Lseed[slot*16+i];
+            fin[i*4+0]=(uchar)(s&0xff); fin[i*4+1]=(uchar)((s>>8)&0xff);
+            fin[i*4+2]=(uchar)((s>>16)&0xff); fin[i*4+3]=(uchar)((s>>24)&0xff); }
+        for (int i=0;i<8;i++){ uint mh=Lmh[slot*8+i];
+            fin[64+i*4+0]=(uchar)(mh&0xff); fin[64+i*4+1]=(uchar)((mh>>8)&0xff);
+            fin[64+i*4+2]=(uchar)((mh>>16)&0xff); fin[64+i*4+3]=(uchar)((mh>>24)&0xff); }
+        uint out16[16];
+        blake3_hash(fin, 96, out16, 8);
+        for (int i=0;i<8;i++) out8[i]=out16[i];
+    }
+}
+
+// TEST (coop): launch global = local = COOP (one hash group) so no thread diverges at a barrier.
+__kernel void test_hash_coop(__global const uchar* header80, uint nonce,
+                        __global const uint* d0, __global const uint* d1,
+                        __global const uint* d2, __global const uint* d3,
+                        uint items_per_buf, uint dag_items, __global uint* out) {
+    uint lane = get_local_id(0) % COOP;
+    uint slot = get_local_id(0) / COOP;
+    __local uint Lseed[COOP_MAX_SLOTS*16];
+    __local uint Lp[COOP_MAX_SLOTS*3];
+    __local uint Lmh[COOP_MAX_SLOTS*8];
+    uint h[8];
+    fdcx_full_hash_coop(header80, nonce, d0,d1,d2,d3, items_per_buf, dag_items,
+                        lane, slot, Lseed, Lp, Lmh, h);
+    if (lane==0) for (int i=0;i<8;i++) out[i]=h[i];
+}
+
+// SEARCH (coop): global size = nonces * COOP, local a multiple of COOP. nonce = start + gid/COOP.
+__kernel void search_coop(uint start_nonce, __global const uchar* header80,
+                     __global const uint* d0, __global const uint* d1,
+                     __global const uint* d2, __global const uint* d3,
+                     uint items_per_buf, uint dag_items,
+                     ulong target_top, __global uint* out) {
+    uint lane = get_local_id(0) % COOP;
+    uint slot = get_local_id(0) / COOP;
+    uint nonce = start_nonce + (get_global_id(0) / COOP);
+    __local uint Lseed[COOP_MAX_SLOTS*16];
+    __local uint Lp[COOP_MAX_SLOTS*3];
+    __local uint Lmh[COOP_MAX_SLOTS*8];
+    uint h[8];
+    fdcx_full_hash_coop(header80, nonce, d0,d1,d2,d3, items_per_buf, dag_items,
+                        lane, slot, Lseed, Lp, Lmh, h);
+    if (lane==0) {
+        ulong top = ((ulong)as_uchar4(h[7]).s3<<56)|((ulong)as_uchar4(h[7]).s2<<48)
+                  | ((ulong)as_uchar4(h[7]).s1<<40)|((ulong)as_uchar4(h[7]).s0<<32)
+                  | ((ulong)as_uchar4(h[6]).s3<<24)|((ulong)as_uchar4(h[6]).s2<<16)
+                  | ((ulong)as_uchar4(h[6]).s1<<8) |((ulong)as_uchar4(h[6]).s0);
+        if (top <= target_top) {
+            uint s = atomic_inc(&out[0]);
+            if (s < 15) out[1+s] = nonce;
+        }
     }
 }

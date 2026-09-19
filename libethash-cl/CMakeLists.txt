@@ -35,3 +35,7 @@ add_library(ethash-cl ${SOURCES})
 target_link_libraries(ethash-cl PUBLIC ethcore)
 target_link_libraries(ethash-cl PRIVATE OpenCL::OpenCL)
 target_link_libraries(ethash-cl PRIVATE Boost::filesystem Boost::thread)
+if(WIN32)
+	# timeBeginPeriod/timeEndPeriod (1 ms timer resolution) in CLMiner::workLoop
+	target_link_libraries(ethash-cl PRIVATE winmm)
+endif()

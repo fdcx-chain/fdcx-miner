@@ -9,6 +9,7 @@
 #include <libethcore/Miner.h>
 
 #include "PoolClient.h"
+#include "getblocktemplate/FdcxSoloClient.h"
 #include "getwork/EthGetworkClient.h"
 #include "stratum/EthStratumClient.h"
 #include "testing/SimulateClient.h"
@@ -33,6 +34,7 @@ struct PoolSettings
     unsigned connectionMaxRetries = 3;  // Max number of connection retries
     unsigned delayBeforeRetry = 0;      // Delay seconds before connect retry
     unsigned benchmarkBlock = 0;        // Block number used by SimulateClient to test performances
+    std::vector<uint8_t> coinbaseScript;  // Payout scriptPubKey for gbt:// solo mining (from --wallet)
 };
 
 class PoolManager

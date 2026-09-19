@@ -89,17 +89,4 @@ Hunter and its pinned deps predate CMake 4 and GCC 16, so on a current MSYS2/Lin
 
 - **CMake ≥ 4:** export `CMAKE_POLICY_VERSION_MINIMUM=3.5` for both the configure and build commands, and add `-Wno-deprecated -Wno-dev` to silence the per-subproject warning flood. Hunter is pinned to `v0.26.11` and Boost to `1.86.0` (top `CMakeLists.txt` + `cmake/Hunter/config.cmake`); do not raise Boost past 1.86 — ethminer's networking uses asio APIs (`io_service`, `address::from_string`, `buffer_cast`, resolver `query`) removed in Boost 1.87.
 
-- **GCC ≥ 16 Boost `duplicate initialization of gcc`:** Boost's `bootstrap` writes a `project-config.jam` that runs `using gcc ;`, colliding with Hunter's own `boost-user.jam`. Patch both Boost build schemes in the unpacked Hunter recipe to delete that file after bootstrap. In `~/.hunter/_Base/Download/Hunter/<ver>/<hash>/Unpacked/cmake/projects/Boost/schemes/`, in **`url_sha1_boost_library.cmake.in`** and **`url_sha1_boost.cmake.in`**, insert after the `${bootstrap_cmd}` line in `CONFIGURE_COMMAND`:
-
-  ```cmake
-      COMMAND
-      "@CMAKE_COMMAND@" -E rm -f "@HUNTER_PACKAGE_SOURCE_DIR@/project-config.jam"
-  ```
-
-  Then clear the cached Boost build so it re-bootstraps with the patch:
-
-  ```bash
-  rm -rf ~/.hunter/_Base/*/*/*/Build/Boost build
-  ```
-
-  This patch lives in the Hunter cache, not this repo — reapply it on every build box (and if `~/.hunter` is wiped).
+- **GCC ≥ 16 Boost `duplicate initialization of gcc`:** handled automatically. Boost's `bootstrap` writes a `project-config.jam` (`using gcc ;`) that clashes with Hunter's `boost-user.jam`; `cmake/Hunter/config.cmake` patches Hunter's Boost schemes on every configure to delete it after bootstrap, so it self-heals on both platforms after any `~/.hunter` wipe. No manual step. (If a wipe happens mid-build, clear the stale Boost tree once with `rm -rf ~/.hunter/_Base/*/*/*/Build/Boost` so it re-bootstraps.)

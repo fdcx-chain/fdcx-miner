@@ -87,6 +87,7 @@ private:
     CLSettings m_settings;
 
     unsigned m_dagItems = 0;
+    unsigned m_itemsPerBuf = 0;
     uint64_t m_lastNonce = 0;
 
 };

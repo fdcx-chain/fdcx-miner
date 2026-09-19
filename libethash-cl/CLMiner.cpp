@@ -4,12 +4,50 @@
 /// @copyright GNU General Public License
 
 #include <cstdint>
+#include <thread>
 #include <boost/dll.hpp>
 
 #include <libethcore/Farm.h>
 
 #include "CLMiner.h"
 #include "ethash.h"
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+// MinGW's std::this_thread::sleep_for rounds to the ~15.6 ms system tick, which would
+// overshoot our ~12 ms kernel and idle the GPU. Sleep with a high-resolution waitable
+// timer instead (sub-ms, independent of the tick). timeBeginPeriod(1) still helps the
+// fallback path. Both from the Win32 API / winmm.
+extern "C" unsigned __stdcall timeBeginPeriod(unsigned);
+extern "C" unsigned __stdcall timeEndPeriod(unsigned);
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+static void fdcx_precise_sleep_ms(double ms)
+{
+    if (ms <= 0.0)
+        return;
+    static HANDLE s_timer = CreateWaitableTimerExW(
+        nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    if (s_timer)
+    {
+        LARGE_INTEGER due;
+        due.QuadPart = -(LONGLONG)(ms * 10000.0);  // relative, 100 ns units
+        if (SetWaitableTimer(s_timer, &due, 0, nullptr, nullptr, FALSE))
+        {
+            WaitForSingleObject(s_timer, INFINITE);
+            return;
+        }
+    }
+    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(ms));
+}
+#endif
 
 using namespace dev;
 using namespace eth;
@@ -18,11 +56,6 @@ namespace dev
 {
 namespace eth
 {
-
-// WARNING: Do not change the value of the following constant
-// unless you are prepared to make the neccessary adjustments
-// to the assembly code for the binary kernels.
-const size_t c_maxSearchResults = 4;
 
 struct CLChannel : public LogChannel
 {
@@ -202,13 +235,6 @@ static std::string ethCLErrorHelper(const char* msg, cl::Error const& clerr)
 
 namespace
 {
-void addDefinition(string& _source, char const* _id, unsigned _value)
-{
-    char buf[256];
-    sprintf(buf, "#define %s %uu\n", _id, _value);
-    _source.insert(_source.begin(), buf, buf + strlen(buf));
-}
-
 std::vector<cl::Platform> getPlatforms()
 {
     vector<cl::Platform> platforms;
@@ -268,71 +294,75 @@ CLMiner::~CLMiner()
     DEV_BUILD_LOG_PROGRAMFLOW(cllog, "cl-" << m_index << " CLMiner::~CLMiner() end");
 }
 
-// NOTE: The following struct must match the one defined in
-// ethash.cl
-struct SearchResults
-{
-    struct
-    {
-        uint32_t gid;
-        // Can't use h256 data type here since h256 contains
-        // more than raw data. Kernel returns raw mix hash.
-        uint32_t mix[8];
-        uint32_t pad[7];  // pad to 16 words for easy indexing
-    } rslt[c_maxSearchResults];
-    uint32_t count;
-    uint32_t hashCount;
-    uint32_t abort;
-};
+// FDCXHash search results buffer (see ethash.cl `search`): 16 x uint32 =
+// out[0] = solution count, out[1..15] = candidate nonces.
 
 void CLMiner::workLoop()
 {
-    // Memory for zero-ing buffers. Cannot be static or const because crashes on macOS.
-    uint32_t zerox3[3] = {0, 0, 0};
+    uint32_t zero = 0;  // to reset the results count between runs
+
+    // Cooperative kernel: COOP threads per hash. MUST match `#define COOP` in ethash.cl.
+    const uint32_t COOP = 4;
 
     uint64_t startNonce = 0;
 
     // The work package currently processed by GPU.
     WorkPackage current;
-    current.header = h256();
+
+    // Between launches we wait on the previous kernel's completion event instead of
+    // letting a blocking read busy-spin (NVIDIA's OpenCL driver polls, burning a full
+    // CPU core, ~6%). We sleep for most of the expected kernel time then poll the tail,
+    // so the host idles while the GPU works and no GPU time is wasted.
+    cl::Event searchEvent;
+    bool havePending = false;
+    std::chrono::steady_clock::time_point launchTime;
+    double lastKernelMs = 0.0;
+
+    auto waitForSearch = [&]() {
+        if (!havePending)
+            return;
+        if (lastKernelMs > 2.0)
+        {
+            double elapsed = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - launchTime).count();
+            double remain = lastKernelMs - elapsed - 0.4;  // leave a hair for the poll tail
+#if defined(_WIN32)
+            fdcx_precise_sleep_ms(remain);
+#else
+            if (remain > 0.0)
+                std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(remain));
+#endif
+        }
+        while (searchEvent.getInfo<CL_EVENT_COMMAND_EXECUTION_STATUS>() > CL_COMPLETE)
+            std::this_thread::yield();
+        double dur = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - launchTime).count();
+        // Smooth so a one-off stall doesn't distort pacing.
+        lastKernelMs = lastKernelMs > 0.0 ? (lastKernelMs * 0.8 + dur * 0.2) : dur;
+        havePending = false;
+    };
 
     if (!initDevice())
     return;
+
+#if defined(_WIN32)
+    timeBeginPeriod(1);
+#endif
 
     try
     {
         while (!shouldStop())
         {
-
-            // Read results.
-            volatile SearchResults results;
-
+            // Read results from the previous kernel run: out[0]=count, out[1..15]=nonces.
+            uint32_t results[16] = {0};
             if (m_queue.size())
             {
-                // no need to read the abort flag.
-                m_queue[0].enqueueReadBuffer(m_searchBuffer[0], CL_TRUE,
-                    offsetof(SearchResults, count),
-                    (m_settings.noExit ? 1 : 2) * sizeof(results.count), (void*)&results.count);
-                if (results.count)
-                {
-                    if (results.count > c_maxSearchResults) {
-                        results.count = c_maxSearchResults;
-                    }
-
-                    m_queue[0].enqueueReadBuffer(m_searchBuffer[0], CL_TRUE, 0,
-                        results.count * sizeof(results.rslt[0]), (void*)&results);
-                    // Reset search buffer if any solution found.
-                    if (m_settings.noExit)
-                        m_queue[0].enqueueWriteBuffer(m_searchBuffer[0], CL_FALSE,
-                            offsetof(SearchResults, count), sizeof(results.count), zerox3);
-                }
-                // clean the solution count, hash count, and abort flag
-                if (!m_settings.noExit)
-                    m_queue[0].enqueueWriteBuffer(m_searchBuffer[0], CL_FALSE,
-                        offsetof(SearchResults, count), sizeof(zerox3), zerox3);
+                waitForSearch();
+                m_queue[0].enqueueReadBuffer(m_searchBuffer[0], CL_TRUE, 0, 64, results);
+                if (results[0])
+                    m_queue[0].enqueueWriteBuffer(
+                        m_searchBuffer[0], CL_FALSE, 0, sizeof(uint32_t), &zero);
             }
-            else
-                results.count = 0;
 
             // Wait for work or 3 seconds (whichever the first)
             const WorkPackage w = work();
@@ -345,9 +375,10 @@ void CLMiner::workLoop()
                 continue;
             }
 
+            // w.header (h256) is the per-job id used for change detection; w.header80 is
+            // the actual 80-byte block header the GPU hashes.
             if (current.header != w.header)
             {
-
                 if (current.epoch != w.epoch)
                 {
                     m_abortqueue.clear();
@@ -355,29 +386,23 @@ void CLMiner::workLoop()
                     if (!initEpoch())
                         break;  // This will simply exit the thread
 
+                    // The queue (and any pending search event) was torn down and rebuilt.
+                    havePending = false;
+
                     m_abortqueue.push_back(cl::CommandQueue(m_context[0], m_device));
                 }
 
-                // Upper 64 bits of the boundary.
+                // Upper 64 bits of the boundary (matches the kernel's big-endian top-64 filter).
                 const uint64_t target = (uint64_t)(u64)((u256)w.boundary >> 192);
-                assert(target > 0);
 
                 startNonce = w.startNonce;
 
-                // Update header constant buffer.
+                // Upload the 80-byte header and zero the results count.
+                m_queue[0].enqueueWriteBuffer(m_header[0], CL_FALSE, 0, 80, w.header80.data());
                 m_queue[0].enqueueWriteBuffer(
-                    m_header[0], CL_FALSE, 0, w.header.size, w.header.data());
-                // zero the result count
-                m_queue[0].enqueueWriteBuffer(m_searchBuffer[0], CL_FALSE,
-                    offsetof(SearchResults, count),
-                    m_settings.noExit ? sizeof(zerox3[0]) : sizeof(zerox3), zerox3);
+                    m_searchBuffer[0], CL_FALSE, 0, sizeof(uint32_t), &zero);
 
-                m_searchKernel.setArg(0, m_searchBuffer[0]);  // Supply output buffer to kernel.
-                m_searchKernel.setArg(1, m_header[0]);        // Supply header buffer to kernel.
-                m_searchKernel.setArg(2, m_dag[0]);           // Supply DAG buffer to kernel.
-                m_searchKernel.setArg(3, m_dag[1]);           // Supply DAG buffer to kernel.
-                m_searchKernel.setArg(4, m_dagItems);
-                m_searchKernel.setArg(6, target);
+                m_searchKernel.setArg(8, target);
 
 #ifdef DEV_BUILD
                 if (g_logOptions & LOG_SWITCH)
@@ -389,40 +414,35 @@ void CLMiner::workLoop()
 #endif
             }
 
-            // Run the kernel.
-            m_searchKernel.setArg(5, startNonce);
-            m_queue[0].enqueueNDRangeKernel(
-                m_searchKernel, cl::NullRange, m_settings.globalWorkSize, m_settings.localWorkSize);
+            // Run the kernel (arg 0 = start nonce; header/dag/results are persistent args).
+            m_searchKernel.setArg(0, (uint32_t)startNonce);
+            launchTime = std::chrono::steady_clock::now();
+            m_queue[0].enqueueNDRangeKernel(m_searchKernel, cl::NullRange,
+                m_settings.globalWorkSize, m_settings.localWorkSize, nullptr, &searchEvent);
+            havePending = true;
 
-            if (results.count)
+            // Report candidate nonces from the previous run; the host re-verifies in Farm::eval.
+            uint32_t count = results[0];
+            if (count > 15)
+                count = 15;
+            for (uint32_t i = 0; i < count; i++)
             {
-                // Report results while the kernel is running.
-                for (uint32_t i = 0; i < results.count; i++)
+                uint64_t nonce = results[1 + i];
+                if (nonce != m_lastNonce)
                 {
-                    uint64_t nonce = current.startNonce + results.rslt[i].gid;
-                    if (nonce != m_lastNonce)
-                    {
-                        m_lastNonce = nonce;
-                        h256 mix;
-                        memcpy(mix.data(), (char*)results.rslt[i].mix, sizeof(results.rslt[i].mix));
-
-                        Farm::f().submitProof(Solution{
-                            nonce, mix, current, std::chrono::steady_clock::now(), m_index});
-                        cllog << EthWhite << "Job: " << current.header.abridged() << " Sol: 0x"
-                              << toHex(nonce) << EthReset;
-                    }
+                    m_lastNonce = nonce;
+                    Farm::f().submitProof(Solution{
+                        nonce, h256(), current, std::chrono::steady_clock::now(), m_index});
+                    cllog << EthWhite << "Job: " << current.header.abridged() << " Sol: 0x"
+                          << toHex(nonce) << EthReset;
                 }
             }
 
             current = w;  // kernel now processing newest work
             current.startNonce = startNonce;
-            // Increase start nonce for following kernel execution.
-            startNonce += m_settings.globalWorkSize;
-            // Report hash count
-            if (m_settings.noExit)
-                updateHashRate(m_settings.globalWorkSize, 1);
-            else
-                updateHashRate(m_settings.localWorkSize, results.hashCount);
+            // COOP work-items per hash, so this launch covered globalWorkSize/COOP nonces.
+            startNonce += m_settings.globalWorkSize / COOP;
+            updateHashRate(m_settings.globalWorkSize / COOP, 1);
         }
 
         if (m_queue.size())
@@ -434,18 +454,19 @@ void CLMiner::workLoop()
     {
         string _what = ethCLErrorHelper("OpenCL Error", _e);
         clear_buffer();
+#if defined(_WIN32)
+        timeEndPeriod(1);
+#endif
         throw std::runtime_error(_what);
     }
+#if defined(_WIN32)
+    timeEndPeriod(1);
+#endif
 }
 
 void CLMiner::kick_miner()
 {
-    // Memory for abort Cannot be static because crashes on macOS.
-    const uint32_t one = 1;
-    if (!m_settings.noExit && !m_abortqueue.empty())
-        m_abortqueue[0].enqueueWriteBuffer(
-            m_searchBuffer[0], CL_TRUE, offsetof(SearchResults, abort), sizeof(one), &one);
-
+    // The FDCXHash search kernel has no abort flag; it runs a fixed NDRange per launch.
     m_new_work_signal.notify_one();
 }
 
@@ -568,6 +589,9 @@ void CLMiner::enumDevices(std::map<string, DeviceDescriptor>& _DevicesCollection
             deviceDescriptor.clDeviceVersionMinor =
                 std::stoi(deviceDescriptor.clDeviceVersion.substr(9, 1));
             deviceDescriptor.totalMemory = device.getInfo<CL_DEVICE_GLOBAL_MEM_SIZE>();
+            // Integrated GPUs share system RAM (no real VRAM) -> ~0 h/s on the 4.83 GB DAG.
+            deviceDescriptor.clDeviceIntegrated =
+                device.getInfo<CL_DEVICE_HOST_UNIFIED_MEMORY>() != CL_FALSE;
             deviceDescriptor.clMaxMemAlloc = device.getInfo<CL_DEVICE_MAX_MEM_ALLOC_SIZE>();
             deviceDescriptor.clMaxWorkGroup = device.getInfo<CL_DEVICE_MAX_WORK_GROUP_SIZE>();
             deviceDescriptor.clMaxComputeUnits = device.getInfo<CL_DEVICE_MAX_COMPUTE_UNITS>();
@@ -754,6 +778,7 @@ bool CLMiner::initEpoch_internal()
 
 
         m_dagItems = m_epochContext.dagNumItems;
+        m_itemsPerBuf = (m_dagItems + 3) / 4;
 
         // patch source code
         // note: The kernels here are simply compiled version of the respective .cl kernels
@@ -764,18 +789,6 @@ bool CLMiner::initEpoch_internal()
 
         cllog << "OpenCL kernel";
         code = string(ethash_cl, ethash_cl + sizeof(ethash_cl));
-
-        addDefinition(code, "WORKSIZE", m_settings.localWorkSize);
-        addDefinition(code, "ACCESSES", 64);
-        addDefinition(code, "MAX_OUTPUTS", c_maxSearchResults);
-        addDefinition(code, "PLATFORM", static_cast<unsigned>(m_deviceDescriptor.clPlatformType));
-        addDefinition(code, "COMPUTE", computeCapability);
-
-        if (m_deviceDescriptor.clPlatformType == ClPlatformTypeEnum::Clover)
-            addDefinition(code, "LEGACY", 1);
-
-        if (!m_settings.noExit)
-            addDefinition(code, "FAST_EXIT", 1);
 
 
         // create miner OpenCL program
@@ -864,20 +877,15 @@ bool CLMiner::initEpoch_internal()
                   << ", free: "
                   << dev::getFormattedMemory(
                          (double)(m_deviceDescriptor.totalMemory - RequiredMemory));
+            // FDCXHash DAG: 4.83 GB of 128-byte items, split across 4 buffers so each
+            // stays under NVIDIA's ~1/4-VRAM single-allocation cap. build_dag writes them.
             m_dag.clear();
-            if (m_epochContext.dagNumItems & 1)
+            for (unsigned b = 0; b < 4; b++)
             {
-                m_dag.push_back(
-                    cl::Buffer(m_context[0], CL_MEM_READ_ONLY, m_epochContext.dagSize / 2 + 64));
-                m_dag.push_back(
-                    cl::Buffer(m_context[0], CL_MEM_READ_ONLY, m_epochContext.dagSize / 2 - 64));
-            }
-            else
-            {
-                m_dag.push_back(
-                    cl::Buffer(m_context[0], CL_MEM_READ_ONLY, (m_epochContext.dagSize) / 2));
-                m_dag.push_back(
-                    cl::Buffer(m_context[0], CL_MEM_READ_ONLY, (m_epochContext.dagSize) / 2));
+                size_t cnt = m_itemsPerBuf;
+                if ((size_t)b * m_itemsPerBuf + cnt > m_dagItems)
+                    cnt = m_dagItems - (size_t)b * m_itemsPerBuf;
+                m_dag.push_back(cl::Buffer(m_context[0], CL_MEM_READ_WRITE, cnt * 128));
             }
             cllog << "Creating light cache buffer, size: "
                   << dev::getFormattedMemory((double)m_epochContext.lightSize);
@@ -910,11 +918,11 @@ bool CLMiner::initEpoch_internal()
             // If we have a binary kernel to use, let's try it
             // otherwise just do a normal opencl load
             if (loadedBinary)
-                m_searchKernel = cl::Kernel(binaryProgram, "search");
+                m_searchKernel = cl::Kernel(binaryProgram, "search_coop");
             else
-                m_searchKernel = cl::Kernel(program, "search");
+                m_searchKernel = cl::Kernel(program, "search_coop");
 
-            m_dagKernel = cl::Kernel(program, "GenerateDAG");
+            m_dagKernel = cl::Kernel(program, "build_dag");
 
             m_queue[0].enqueueWriteBuffer(
                 m_light[0], CL_TRUE, 0, m_epochContext.lightSize, m_epochContext.lightCache);
@@ -925,44 +933,47 @@ bool CLMiner::initEpoch_internal()
             pause(MinerPauseEnum::PauseDueToInitEpochError);
             return true;
         }
-        // create buffer for header
+        // create buffer for the 80-byte FDCX block header
         cllog << "Creating buffer for header.";
         m_header.clear();
-        m_header.push_back(cl::Buffer(m_context[0], CL_MEM_READ_ONLY, 32));
+        m_header.push_back(cl::Buffer(m_context[0], CL_MEM_READ_ONLY, 80));
 
+        // create mining buffer (results = [count, up to 15 nonces] = 16 x uint32)
+        cllog << "Creating mining buffer";
+        m_searchBuffer.clear();
+        m_searchBuffer.emplace_back(m_context[0], CL_MEM_READ_WRITE, 64);
+
+        // search kernel persistent args: header, 4 DAG buffers, items_per_buf, dag_items, results
         m_searchKernel.setArg(1, m_header[0]);
         m_searchKernel.setArg(2, m_dag[0]);
         m_searchKernel.setArg(3, m_dag[1]);
-        m_searchKernel.setArg(4, m_dagItems);
+        m_searchKernel.setArg(4, m_dag[2]);
+        m_searchKernel.setArg(5, m_dag[3]);
+        m_searchKernel.setArg(6, m_itemsPerBuf);
+        m_searchKernel.setArg(7, m_dagItems);
+        m_searchKernel.setArg(9, m_searchBuffer[0]);
 
-        // create mining buffers
-        cllog << "Creating mining buffer";
-        m_searchBuffer.clear();
-        m_searchBuffer.emplace_back(m_context[0], CL_MEM_WRITE_ONLY, sizeof(SearchResults));
+        // build_dag args: 4 DAG buffers, items_per_buf, light cache, dag_items, cache_items
+        m_dagKernel.setArg(1, m_dag[0]);
+        m_dagKernel.setArg(2, m_dag[1]);
+        m_dagKernel.setArg(3, m_dag[2]);
+        m_dagKernel.setArg(4, m_dag[3]);
+        m_dagKernel.setArg(5, m_itemsPerBuf);
+        m_dagKernel.setArg(6, m_light[0]);
+        m_dagKernel.setArg(7, m_dagItems);
+        m_dagKernel.setArg(8, (uint32_t)(m_epochContext.lightSize / 64));
 
-        m_dagKernel.setArg(1, m_light[0]);
-        m_dagKernel.setArg(2, m_dag[0]);
-        m_dagKernel.setArg(3, m_dag[1]);
-        m_dagKernel.setArg(4, (uint32_t)(m_epochContext.lightSize / 64));
-
-        const uint32_t workItems = m_dagItems * 2;  // GPU computes partial 512-bit DAG items.
-
-        uint32_t start;
+        // one work-item per full 1024-bit DAG item, staged to avoid TDR timeouts
+        const uint32_t workItems = m_dagItems;
         const uint32_t chunk = 10000 * m_settings.localWorkSize;
-        for (start = 0; start <= workItems - chunk; start += chunk)
+        for (uint32_t start = 0; start < workItems; start += chunk)
         {
+            uint32_t gw = (start + chunk > workItems) ? (workItems - start) : chunk;
+            uint32_t gg = ((gw + m_settings.localWorkSize - 1) / m_settings.localWorkSize) *
+                          m_settings.localWorkSize;
             m_dagKernel.setArg(0, start);
             m_queue[0].enqueueNDRangeKernel(
-                m_dagKernel, cl::NullRange, chunk, m_settings.localWorkSize);
-            m_queue[0].finish();
-        }
-        if (start < workItems)
-        {
-            uint32_t groupsLeft = workItems - start;
-            groupsLeft = (groupsLeft + m_settings.localWorkSize - 1) / m_settings.localWorkSize;
-            m_dagKernel.setArg(0, start);
-            m_queue[0].enqueueNDRangeKernel(m_dagKernel, cl::NullRange,
-                groupsLeft * m_settings.localWorkSize, m_settings.localWorkSize);
+                m_dagKernel, cl::NullRange, gg, m_settings.localWorkSize);
             m_queue[0].finish();
         }
 

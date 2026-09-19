@@ -172,6 +172,7 @@ struct DeviceDescriptor
     string name;         // Device Name
 
     bool clDetected;  // For OpenCL detected devices
+    bool clDeviceIntegrated = false;  // Integrated GPU (shares system RAM) - can't mine FDCXHash
     string clName;
     unsigned int clPlatformId;
     string clPlatformName;

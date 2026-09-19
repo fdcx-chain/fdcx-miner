@@ -37,8 +37,10 @@ wrap_nvml_handle* wrap_nvml_create()
      * I used turned up nothing, so for now it's not going to work on OSX.
      */
 #if defined(_WIN32)
-    /* Windows */
-#define libnvidia_ml "%PROGRAMFILES%/NVIDIA Corporation/NVSMI/nvml.dll"
+    /* Windows: modern drivers put nvml.dll in System32 (found via the loader search
+       path with a bare name); the NVSMI folder only exists on old drivers. */
+#define libnvidia_ml "nvml.dll"
+#define libnvidia_ml_legacy "%PROGRAMFILES%/NVIDIA Corporation/NVSMI/nvml.dll"
 #elif defined(__linux) && (defined(__i386__) || defined(__ARM_ARCH_7A__))
 /* In rpm based linux distributions link name is with extension .1 */
     /* 32-bit linux assumed */
@@ -60,6 +62,14 @@ wrap_nvml_handle* wrap_nvml_create()
 #endif
 
     void* nvml_dll = wrap_dlopen(tmp);
+#ifdef _WIN32
+    if (nvml_dll == nullptr)
+    {
+        // Fall back to the legacy NVSMI location for old drivers.
+        ExpandEnvironmentStringsA(libnvidia_ml_legacy, tmp, sizeof(tmp));
+        nvml_dll = wrap_dlopen(tmp);
+    }
+#endif
     if (nvml_dll == nullptr)
     {
         cwarn << "Failed to obtain all required NVML function pointers";

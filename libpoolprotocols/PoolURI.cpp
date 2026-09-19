@@ -58,6 +58,9 @@ static std::map<std::string, SchemeAttributes> s_schemes = {
     {"http", {ProtocolFamily::GETWORK, SecureLevel::NONE, 0}},
     {"getwork", {ProtocolFamily::GETWORK, SecureLevel::NONE, 0}},
 
+    // FDCX solo mining: Bitcoin getblocktemplate/submitblock over JSON-RPC.
+    {"gbt", {ProtocolFamily::GBT, SecureLevel::NONE, 0}},
+
     /*
     Any TCP scheme has, at the moment, only STRATUM protocol thus
     reiterating "stratum" word would be pleonastic

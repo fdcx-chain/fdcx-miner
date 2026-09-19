@@ -52,7 +52,17 @@ const char* NoteChannel::name()
 
 LogOutputStreamBase::LogOutputStreamBase(char const* _id)
 {
-    static std::locale logLocl = std::locale("");
+    // std::locale("") throws on MinGW (no named-locale support); fall back to classic.
+    static std::locale logLocl = []() {
+        try
+        {
+            return std::locale("");
+        }
+        catch (...)
+        {
+            return std::locale::classic();
+        }
+    }();
         m_sstr.imbue(logLocl);
         if (g_logSyslog)
             m_sstr << std::left << std::setw(8) << getThreadName() << " " EthReset;

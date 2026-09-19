@@ -1,489 +1,453 @@
-// Copyright 2017 Yurio Miyazawa (a.k.a zawawa) <me@yurio.net>
-//
-// This file is part of Gateless Gate Sharp.
-//
-// Gateless Gate Sharp is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// Gateless Gate Sharp is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with Gateless Gate Sharp.  If not, see <http://www.gnu.org/licenses/>.
-
-#define OPENCL_PLATFORM_UNKNOWN 0
-#define OPENCL_PLATFORM_AMD     1
-#define OPENCL_PLATFORM_CLOVER  2
-#define OPENCL_PLATFORM_NVIDIA  3
-#define OPENCL_PLATFORM_INTEL   4
-
-#if (defined(__Tahiti__) || defined(__Pitcairn__) || defined(__Capeverde__) || defined(__Oland__) || defined(__Hainan__))
-#define LEGACY
-#endif
-
-#ifdef cl_clang_storage_class_specifiers
-#pragma OPENCL EXTENSION cl_clang_storage_class_specifiers : enable
-#endif
-
-#if defined(cl_amd_media_ops)
-#if PLATFORM == OPENCL_PLATFORM_CLOVER
 /*
- * MESA define cl_amd_media_ops but no amd_bitalign() defined.
- * https://github.com/openwall/john/issues/3454#issuecomment-436899959
- */
-uint2 amd_bitalign(uint2 src0, uint2 src1, uint2 src2)
-{
-    uint2 dst;
-    __asm("v_alignbit_b32 %0, %2, %3, %4\n"
-          "v_alignbit_b32 %1, %5, %6, %7"
-          : "=v" (dst.x), "=v" (dst.y)
-          : "v" (src0.x), "v" (src1.x), "v" (src2.x),
-            "v" (src0.y), "v" (src1.y), "v" (src2.y));
-    return dst;
-}
-#endif
-#pragma OPENCL EXTENSION cl_amd_media_ops : enable
-#elif defined(cl_nv_pragma_unroll)
-uint amd_bitalign(uint src0, uint src1, uint src2)
-{
-    uint dest;
-    asm("shf.r.wrap.b32 %0, %2, %1, %3;" : "=r"(dest) : "r"(src0), "r"(src1), "r"(src2));
-    return dest;
-}
-#else
-#define amd_bitalign(src0, src1, src2) ((uint) (((((ulong)(src0)) << 32) | (ulong)(src1)) >> ((src2) & 31)))
-#endif
+    fdcxhash.cl - FDCXHash (FishHash + BLAKE3, Bitcoin 80-byte header) OpenCL kernels.
+    Part of fdcx-miner (GPL-3.0), FearDC 2026.
 
-#if WORKSIZE % 4 != 0
-#error "WORKSIZE has to be a multiple of 4"
-#endif
+    Correctness-first port: 1 work-item = 1 hash (search) / 1 dataset item (DAG gen).
+    No cooperative-thread optimization yet - that comes after KAT passes.
 
-#define FNV_PRIME 0x01000193U
+    Ground truth: src/fdcx-hash (FDCXHash CPU). Keccak-512 = original Keccak
+    (0x01 pad, rate 72), matching src/fdcx-hash/3rdParty/keccak.c.
+*/
 
-static __constant uint2 const Keccak_f1600_RC[24] = {
-    (uint2)(0x00000001, 0x00000000),
-    (uint2)(0x00008082, 0x00000000),
-    (uint2)(0x0000808a, 0x80000000),
-    (uint2)(0x80008000, 0x80000000),
-    (uint2)(0x0000808b, 0x00000000),
-    (uint2)(0x80000001, 0x00000000),
-    (uint2)(0x80008081, 0x80000000),
-    (uint2)(0x00008009, 0x80000000),
-    (uint2)(0x0000008a, 0x00000000),
-    (uint2)(0x00000088, 0x00000000),
-    (uint2)(0x80008009, 0x00000000),
-    (uint2)(0x8000000a, 0x00000000),
-    (uint2)(0x8000808b, 0x00000000),
-    (uint2)(0x0000008b, 0x80000000),
-    (uint2)(0x00008089, 0x80000000),
-    (uint2)(0x00008003, 0x80000000),
-    (uint2)(0x00008002, 0x80000000),
-    (uint2)(0x00000080, 0x80000000),
-    (uint2)(0x0000800a, 0x00000000),
-    (uint2)(0x8000000a, 0x80000000),
-    (uint2)(0x80008081, 0x80000000),
-    (uint2)(0x00008080, 0x80000000),
-    (uint2)(0x80000001, 0x00000000),
-    (uint2)(0x80008008, 0x80000000),
-};
+// ---- constants (must match src/fdcx-hash/fdcxhash.cpp) ----
+#define FNV_PRIME 0x01000193u
+#define ACCESSES 32
+#define PARENTS  512
 
-#ifdef cl_amd_media_ops
+// dag item count + cache item count are passed as kernel args.
 
-#ifdef LEGACY
-#define barrier(x) mem_fence(x)
-#endif
+// =====================================================================
+//  Keccak-f1600 + Keccak-512 (64-byte input) - original Keccak domain
+// =====================================================================
+__constant ulong keccak_rc[24] = {
+    0x0000000000000001UL,0x0000000000008082UL,0x800000000000808aUL,0x8000000080008000UL,
+    0x000000000000808bUL,0x0000000080000001UL,0x8000000080008081UL,0x8000000000008009UL,
+    0x000000000000008aUL,0x0000000000000088UL,0x0000000080008009UL,0x000000008000000aUL,
+    0x000000008000808bUL,0x800000000000008bUL,0x8000000000008089UL,0x8000000000008003UL,
+    0x8000000000008002UL,0x8000000000000080UL,0x000000000000800aUL,0x800000008000000aUL,
+    0x8000000080008081UL,0x8000000000008080UL,0x0000000080000001UL,0x8000000080008008UL };
 
-#define ROTL64_1(x, y) amd_bitalign((x), (x).s10, 32 - (y))
-#define ROTL64_2(x, y) amd_bitalign((x).s10, (x), 32 - (y))
+#define ROTL64(x,n) rotate((ulong)(x),(ulong)(n))
 
-#else
-
-#define ROTL64_1(x, y) as_uint2(rotate(as_ulong(x), (ulong)(y)))
-#define ROTL64_2(x, y) ROTL64_1(x, (y) + 32)
-
-#endif
-
-
-#define KECCAKF_1600_RND(a, i, outsz) do { \
-    const uint2 m0 = a[0] ^ a[5] ^ a[10] ^ a[15] ^ a[20] ^ ROTL64_1(a[2] ^ a[7] ^ a[12] ^ a[17] ^ a[22], 1);\
-    const uint2 m1 = a[1] ^ a[6] ^ a[11] ^ a[16] ^ a[21] ^ ROTL64_1(a[3] ^ a[8] ^ a[13] ^ a[18] ^ a[23], 1);\
-    const uint2 m2 = a[2] ^ a[7] ^ a[12] ^ a[17] ^ a[22] ^ ROTL64_1(a[4] ^ a[9] ^ a[14] ^ a[19] ^ a[24], 1);\
-    const uint2 m3 = a[3] ^ a[8] ^ a[13] ^ a[18] ^ a[23] ^ ROTL64_1(a[0] ^ a[5] ^ a[10] ^ a[15] ^ a[20], 1);\
-    const uint2 m4 = a[4] ^ a[9] ^ a[14] ^ a[19] ^ a[24] ^ ROTL64_1(a[1] ^ a[6] ^ a[11] ^ a[16] ^ a[21], 1);\
-    \
-    const uint2 tmp = a[1]^m0;\
-    \
-    a[0] ^= m4;\
-    a[5] ^= m4; \
-    a[10] ^= m4; \
-    a[15] ^= m4; \
-    a[20] ^= m4; \
-    \
-    a[6] ^= m0; \
-    a[11] ^= m0; \
-    a[16] ^= m0; \
-    a[21] ^= m0; \
-    \
-    a[2] ^= m1; \
-    a[7] ^= m1; \
-    a[12] ^= m1; \
-    a[17] ^= m1; \
-    a[22] ^= m1; \
-    \
-    a[3] ^= m2; \
-    a[8] ^= m2; \
-    a[13] ^= m2; \
-    a[18] ^= m2; \
-    a[23] ^= m2; \
-    \
-    a[4] ^= m3; \
-    a[9] ^= m3; \
-    a[14] ^= m3; \
-    a[19] ^= m3; \
-    a[24] ^= m3; \
-    \
-    a[1] = ROTL64_2(a[6], 12);\
-    a[6] = ROTL64_1(a[9], 20);\
-    a[9] = ROTL64_2(a[22], 29);\
-    a[22] = ROTL64_2(a[14], 7);\
-    a[14] = ROTL64_1(a[20], 18);\
-    a[20] = ROTL64_2(a[2], 30);\
-    a[2] = ROTL64_2(a[12], 11);\
-    a[12] = ROTL64_1(a[13], 25);\
-    a[13] = ROTL64_1(a[19],  8);\
-    a[19] = ROTL64_2(a[23], 24);\
-    a[23] = ROTL64_2(a[15], 9);\
-    a[15] = ROTL64_1(a[4], 27);\
-    a[4] = ROTL64_1(a[24], 14);\
-    a[24] = ROTL64_1(a[21],  2);\
-    a[21] = ROTL64_2(a[8], 23);\
-    a[8] = ROTL64_2(a[16], 13);\
-    a[16] = ROTL64_2(a[5], 4);\
-    a[5] = ROTL64_1(a[3], 28);\
-    a[3] = ROTL64_1(a[18], 21);\
-    a[18] = ROTL64_1(a[17], 15);\
-    a[17] = ROTL64_1(a[11], 10);\
-    a[11] = ROTL64_1(a[7],  6);\
-    a[7] = ROTL64_1(a[10],  3);\
-    a[10] = ROTL64_1(tmp,  1);\
-    \
-    uint2 m5 = a[0]; uint2 m6 = a[1]; a[0] = bitselect(a[0]^a[2],a[0],a[1]); \
-    a[0] ^= as_uint2(Keccak_f1600_RC[i]); \
-    if (outsz > 1) { \
-        a[1] = bitselect(a[1]^a[3],a[1],a[2]); a[2] = bitselect(a[2]^a[4],a[2],a[3]); a[3] = bitselect(a[3]^m5,a[3],a[4]); a[4] = bitselect(a[4]^m6,a[4],m5);\
-        if (outsz > 4) { \
-            m5 = a[5]; m6 = a[6]; a[5] = bitselect(a[5]^a[7],a[5],a[6]); a[6] = bitselect(a[6]^a[8],a[6],a[7]); a[7] = bitselect(a[7]^a[9],a[7],a[8]); a[8] = bitselect(a[8]^m5,a[8],a[9]); a[9] = bitselect(a[9]^m6,a[9],m5);\
-            if (outsz > 8) { \
-                m5 = a[10]; m6 = a[11]; a[10] = bitselect(a[10]^a[12],a[10],a[11]); a[11] = bitselect(a[11]^a[13],a[11],a[12]); a[12] = bitselect(a[12]^a[14],a[12],a[13]); a[13] = bitselect(a[13]^m5,a[13],a[14]); a[14] = bitselect(a[14]^m6,a[14],m5);\
-                m5 = a[15]; m6 = a[16]; a[15] = bitselect(a[15]^a[17],a[15],a[16]); a[16] = bitselect(a[16]^a[18],a[16],a[17]); a[17] = bitselect(a[17]^a[19],a[17],a[18]); a[18] = bitselect(a[18]^m5,a[18],a[19]); a[19] = bitselect(a[19]^m6,a[19],m5);\
-                m5 = a[20]; m6 = a[21]; a[20] = bitselect(a[20]^a[22],a[20],a[21]); a[21] = bitselect(a[21]^a[23],a[21],a[22]); a[22] = bitselect(a[22]^a[24],a[22],a[23]); a[23] = bitselect(a[23]^m5,a[23],a[24]); a[24] = bitselect(a[24]^m6,a[24],m5);\
-            } \
-        } \
-    } \
- } while(0)
-
-
-#define KECCAK_PROCESS(st, in_size, out_size)    do { \
-    for (int r = 0; r < 24; ++r) { \
-        int os = (r < 23 ? 25 : (out_size));\
-        KECCAKF_1600_RND(st, r, os); \
-    } \
-} while(0)
-
-
-#define fnv(x, y)        ((x) * FNV_PRIME ^ (y))
-#define fnv_reduce(v)    fnv(fnv(fnv(v.x, v.y), v.z), v.w)
-
-typedef union {
-    uint uints[128 / sizeof(uint)];
-    ulong ulongs[128 / sizeof(ulong)];
-    uint2 uint2s[128 / sizeof(uint2)];
-    uint4 uint4s[128 / sizeof(uint4)];
-    uint8 uint8s[128 / sizeof(uint8)];
-    uint16 uint16s[128 / sizeof(uint16)];
-    ulong8 ulong8s[128 / sizeof(ulong8)];
-} hash128_t;
-
-
-typedef union {
-    ulong8 ulong8s[1];
-    ulong4 ulong4s[2];
-    uint2 uint2s[8];
-    uint4 uint4s[4];
-    uint8 uint8s[2];
-    uint16 uint16s[1];
-    ulong ulongs[8];
-    uint  uints[16];
-} compute_hash_share;
-
-
-#ifdef LEGACY
-
-#define MIX(x) \
-do { \
-    if (get_local_id(0) == lane_idx) { \
-        buffer[hash_id] = fnv(init0 ^ (a + x), ((uint *)&mix)[x]) % dag_size; \
-    } \
-    barrier(CLK_LOCAL_MEM_FENCE); \
-    uint idx = buffer[hash_id]; \
-    __global hash128_t const* g_dag; \
-    g_dag = (__global hash128_t const*) _g_dag0; \
-    if (idx & 1) \
-        g_dag = (__global hash128_t const*) _g_dag1; \
-    mix = fnv(mix, g_dag[idx >> 1].uint8s[thread_id]); \
-} while(0)
-
-#else
-
-#define MIX(x) \
-do { \
-    buffer[get_local_id(0)] = fnv(init0 ^ (a + x), ((uint *)&mix)[x]) % dag_size; \
-    uint idx = buffer[lane_idx]; \
-    __global hash128_t const* g_dag; \
-    g_dag = (__global hash128_t const*) _g_dag0; \
-    if (idx & 1) \
-        g_dag = (__global hash128_t const*) _g_dag1; \
-    mix = fnv(mix, g_dag[idx >> 1].uint8s[thread_id]); \
-    mem_fence(CLK_LOCAL_MEM_FENCE); \
-} while(0)
-#endif
-
-// NOTE: This struct must match the one defined in CLMiner.cpp
-struct SearchResults {
-    struct {
-        uint gid;
-        uint mix[8];
-        uint pad[7]; // pad to 16 words for easy indexing
-    } rslt[MAX_OUTPUTS];
-    uint count;
-    uint hashCount;
-    uint abort;
-};
-
-__attribute__((reqd_work_group_size(WORKSIZE, 1, 1)))
-__kernel void search(
-    __global volatile struct SearchResults* restrict g_output,
-    __constant uint2 const* g_header,
-    __global ulong8 const* _g_dag0,
-    __global ulong8 const* _g_dag1,
-    uint dag_size,
-    ulong start_nonce,
-    ulong target
-)
-{
-#ifdef FAST_EXIT
-    if (g_output->abort)
-        return;
-#endif
-
-    const uint thread_id = get_local_id(0) % 4;
-    const uint hash_id = get_local_id(0) / 4;
-    const uint gid = get_global_id(0);
-
-    __local compute_hash_share sharebuf[WORKSIZE / 4];
-#ifdef LEGACY
-    __local uint buffer[WORKSIZE / 4];
-#else
-    __local uint buffer[WORKSIZE];
-#endif
-    __local compute_hash_share * const share = sharebuf + hash_id;
-
-    // sha3_512(header .. nonce)
-    uint2 state[25];
-    state[0] = g_header[0];
-    state[1] = g_header[1];
-    state[2] = g_header[2];
-    state[3] = g_header[3];
-    state[4] = as_uint2(start_nonce + gid);
-    state[5] = as_uint2(0x0000000000000001UL);
-    state[6] = (uint2)(0);
-    state[7] = (uint2)(0);
-    state[8] = as_uint2(0x8000000000000000UL);
-    state[9] = (uint2)(0);
-    state[10] = (uint2)(0);
-    state[11] = (uint2)(0);
-    state[12] = (uint2)(0);
-    state[13] = (uint2)(0);
-    state[14] = (uint2)(0);
-    state[15] = (uint2)(0);
-    state[16] = (uint2)(0);
-    state[17] = (uint2)(0);
-    state[18] = (uint2)(0);
-    state[19] = (uint2)(0);
-    state[20] = (uint2)(0);
-    state[21] = (uint2)(0);
-    state[22] = (uint2)(0);
-    state[23] = (uint2)(0);
-    state[24] = (uint2)(0);
-
-    uint2 mixhash[4];
-
-    for (int pass = 0; pass < 2; ++pass) {
-        KECCAK_PROCESS(state, select(5, 12, pass != 0), select(8, 1, pass != 0));
-        if (pass > 0)
-            break;
-
-        uint init0;
-        uint8 mix;
-
-#pragma unroll 1
-        for (uint tid = 0; tid < 4; tid++) {
-            if (tid == thread_id) {
-                share->uint2s[0] = state[0];
-                share->uint2s[1] = state[1];
-                share->uint2s[2] = state[2];
-                share->uint2s[3] = state[3];
-                share->uint2s[4] = state[4];
-                share->uint2s[5] = state[5];
-                share->uint2s[6] = state[6];
-                share->uint2s[7] = state[7];
-            }
-
-            barrier(CLK_LOCAL_MEM_FENCE);
-
-            mix = share->uint8s[thread_id & 1];
-            init0 = share->uints[0];
-
-            barrier(CLK_LOCAL_MEM_FENCE);
-
-#ifndef LEGACY
-#pragma unroll 1
-#endif
-            for (uint a = 0; a < ACCESSES; a += 8) {
-                const uint lane_idx = 4 * hash_id + a / 8 % 4;
-                for (uint x = 0; x < 8; ++x)
-                    MIX(x);
-            }
-
-            barrier(CLK_LOCAL_MEM_FENCE);
-
-            share->uint2s[thread_id] = (uint2)(fnv_reduce(mix.lo), fnv_reduce(mix.hi));
-
-            barrier(CLK_LOCAL_MEM_FENCE);
-
-            if (tid == thread_id) {
-                state[8] = share->uint2s[0];
-                state[9] = share->uint2s[1];
-                state[10] = share->uint2s[2];
-                state[11] = share->uint2s[3];
-            }
-
-            barrier(CLK_LOCAL_MEM_FENCE);
+static void keccakf(ulong s[25]) {
+    for (int r = 0; r < 24; ++r) {
+        ulong c0,c1,c2,c3,c4,d;
+        c0 = s[0]^s[5]^s[10]^s[15]^s[20];
+        c1 = s[1]^s[6]^s[11]^s[16]^s[21];
+        c2 = s[2]^s[7]^s[12]^s[17]^s[22];
+        c3 = s[3]^s[8]^s[13]^s[18]^s[23];
+        c4 = s[4]^s[9]^s[14]^s[19]^s[24];
+        d = c4 ^ ROTL64(c1,1); s[0]^=d; s[5]^=d; s[10]^=d; s[15]^=d; s[20]^=d;
+        d = c0 ^ ROTL64(c2,1); s[1]^=d; s[6]^=d; s[11]^=d; s[16]^=d; s[21]^=d;
+        d = c1 ^ ROTL64(c3,1); s[2]^=d; s[7]^=d; s[12]^=d; s[17]^=d; s[22]^=d;
+        d = c2 ^ ROTL64(c4,1); s[3]^=d; s[8]^=d; s[13]^=d; s[18]^=d; s[23]^=d;
+        d = c3 ^ ROTL64(c0,1); s[4]^=d; s[9]^=d; s[14]^=d; s[19]^=d; s[24]^=d;
+        // rho + pi
+        ulong b[25];
+        b[0]=s[0];
+        b[10]=ROTL64(s[1],1);   b[7]=ROTL64(s[10],3);  b[11]=ROTL64(s[7],6);  b[17]=ROTL64(s[11],10);
+        b[18]=ROTL64(s[17],15); b[3]=ROTL64(s[18],21); b[5]=ROTL64(s[3],28);  b[16]=ROTL64(s[5],36);
+        b[8]=ROTL64(s[16],45);  b[21]=ROTL64(s[8],55); b[24]=ROTL64(s[21],2); b[4]=ROTL64(s[24],14);
+        b[15]=ROTL64(s[4],27);  b[23]=ROTL64(s[15],41);b[19]=ROTL64(s[23],56);b[13]=ROTL64(s[19],8);
+        b[12]=ROTL64(s[13],25); b[2]=ROTL64(s[12],43); b[20]=ROTL64(s[2],62); b[14]=ROTL64(s[20],18);
+        b[22]=ROTL64(s[14],39); b[9]=ROTL64(s[22],61); b[6]=ROTL64(s[9],20);  b[1]=ROTL64(s[6],44);
+        // chi
+        for (int i = 0; i < 25; i += 5) {
+            ulong t0=b[i],t1=b[i+1],t2=b[i+2],t3=b[i+3],t4=b[i+4];
+            s[i]  =t0^((~t1)&t2);
+            s[i+1]=t1^((~t2)&t3);
+            s[i+2]=t2^((~t3)&t4);
+            s[i+3]=t3^((~t4)&t0);
+            s[i+4]=t4^((~t0)&t1);
         }
-
-        mixhash[0] = state[8];
-        mixhash[1] = state[9];
-        mixhash[2] = state[10];
-        mixhash[3] = state[11];
-
-        state[12] = as_uint2(0x0000000000000001UL);
-        state[13] = (uint2)(0);
-        state[14] = (uint2)(0);
-        state[15] = (uint2)(0);
-        state[16] = as_uint2(0x8000000000000000UL);
-        state[17] = (uint2)(0);
-        state[18] = (uint2)(0);
-        state[19] = (uint2)(0);
-        state[20] = (uint2)(0);
-        state[21] = (uint2)(0);
-        state[22] = (uint2)(0);
-        state[23] = (uint2)(0);
-        state[24] = (uint2)(0);
-    }
-
-#ifdef FAST_EXIT
-    if (get_local_id(0) == 0)
-        atomic_inc(&g_output->hashCount);
-#endif
-
-    if (as_ulong(as_uchar8(state[0]).s76543210) <= target) {
-#ifdef FAST_EXIT
-        atomic_inc(&g_output->abort);
-#endif
-        uint slot = min(MAX_OUTPUTS - 1u, atomic_inc(&g_output->count));
-        g_output->rslt[slot].gid = gid;
-        g_output->rslt[slot].mix[0] = mixhash[0].s0;
-        g_output->rslt[slot].mix[1] = mixhash[0].s1;
-        g_output->rslt[slot].mix[2] = mixhash[1].s0;
-        g_output->rslt[slot].mix[3] = mixhash[1].s1;
-        g_output->rslt[slot].mix[4] = mixhash[2].s0;
-        g_output->rslt[slot].mix[5] = mixhash[2].s1;
-        g_output->rslt[slot].mix[6] = mixhash[3].s0;
-        g_output->rslt[slot].mix[7] = mixhash[3].s1;
+        s[0]^=keccak_rc[r];
     }
 }
 
-typedef union _Node {
-    uint dwords[16];
-    uint2 qwords[8];
-    uint4 dqwords[4];
-} Node;
-
-static void SHA3_512(uint2 *s)
-{
-    uint2 st[25];
-
-    for (uint i = 0; i < 8; ++i)
-        st[i] = s[i];
-
-    st[8] = (uint2)(0x00000001, 0x80000000);
-
-    for (uint i = 9; i != 25; ++i)
-        st[i] = (uint2)(0);
-
-    KECCAK_PROCESS(st, 8, 8);
-
-    for (uint i = 0; i < 8; ++i)
-        s[i] = st[i];
+// Keccak-512 of exactly 64 input bytes (given as 8 little-endian ulongs), output 8 ulongs (in place ok).
+static void keccak512_64(ulong out[8], const ulong in[8]) {
+    ulong s[25];
+    for (int i = 0; i < 25; ++i) s[i] = 0;
+    for (int i = 0; i < 8; ++i) s[i] = in[i];
+    s[8] ^= 0x0000000000000001UL;          // 0x01 pad right after 64-byte input (word 8)
+    s[8] ^= 0x8000000000000000UL;          // final bit at last word of rate (72/8 - 1 = 8)
+    keccakf(s);
+    for (int i = 0; i < 8; ++i) out[i] = s[i];
 }
 
-__kernel void GenerateDAG(uint start, __global const uint16 *_Cache, __global uint16 *_DAG0, __global uint16 *_DAG1, uint light_size)
-{
-    __global const Node *Cache = (__global const Node *) _Cache;
-    const uint gid = get_global_id(0);
-    uint NodeIdx = start + gid;
-    const uint thread_id = gid & 3;
+// =====================================================================
+//  BLAKE3 (single chunk, input <= 1024 bytes; we use 80 and 96)
+// =====================================================================
+__constant uint blake3_iv[8] = {
+    0x6A09E667u,0xBB67AE85u,0x3C6EF372u,0xA54FF53Au,
+    0x510E527Fu,0x9B05688Cu,0x1F83D9ABu,0x5BE0CD19u };
 
-    __local Node sharebuf[WORKSIZE];
-    __local uint indexbuf[WORKSIZE];
-    __local Node *dagNode = sharebuf + (get_local_id(0) / 4) * 4;
-    __local uint *indexes = indexbuf + (get_local_id(0) / 4) * 4;
-    __global const Node *parentNode;
+#define CHUNK_START 1u
+#define CHUNK_END   2u
+#define ROOT        8u
+#define ROTR32(x,n) rotate((uint)(x),(uint)(32u-(n)))
 
-    Node DAGNode = Cache[NodeIdx % light_size];
+#define G(a,b,c,d,mx,my) \
+    a=a+b+mx; d=ROTR32(d^a,16u); c=c+d; b=ROTR32(b^c,12u); \
+    a=a+b+my; d=ROTR32(d^a,8u);  c=c+d; b=ROTR32(b^c,7u);
 
-    DAGNode.dwords[0] ^= NodeIdx;
-    SHA3_512(DAGNode.qwords);
+// compress: cv[8] in, block m[16], produces full 16-word output (extended form).
+static void blake3_compress(const uint cv[8], const uint m_in[16],
+                            uint counter_lo, uint counter_hi, uint block_len, uint flags,
+                            uint out[16]) {
+    uint v[16];
+    for (int i=0;i<8;i++) v[i]=cv[i];
+    v[8]=blake3_iv[0]; v[9]=blake3_iv[1]; v[10]=blake3_iv[2]; v[11]=blake3_iv[3];
+    v[12]=counter_lo;  v[13]=counter_hi;  v[14]=block_len;    v[15]=flags;
+    uint m[16];
+    for (int i=0;i<16;i++) m[i]=m_in[i];
 
-    dagNode[thread_id] = DAGNode;
+    for (int r=0;r<7;r++) {
+        G(v[0],v[4],v[8], v[12], m[0], m[1]);
+        G(v[1],v[5],v[9], v[13], m[2], m[3]);
+        G(v[2],v[6],v[10],v[14], m[4], m[5]);
+        G(v[3],v[7],v[11],v[15], m[6], m[7]);
+        G(v[0],v[5],v[10],v[15], m[8], m[9]);
+        G(v[1],v[6],v[11],v[12], m[10],m[11]);
+        G(v[2],v[7],v[8], v[13], m[12],m[13]);
+        G(v[3],v[4],v[9], v[14], m[14],m[15]);
+        if (r < 6) { // permute message schedule
+            uint t[16];
+            const int sigma[16]={2,6,3,10,7,0,4,13,1,11,12,5,9,14,15,8};
+            for (int i=0;i<16;i++) t[i]=m[sigma[i]];
+            for (int i=0;i<16;i++) m[i]=t[i];
+        }
+    }
+    for (int i=0;i<8;i++) { out[i]=v[i]^v[i+8]; out[i+8]=v[i+8]^cv[i]; }
+}
+
+// Hash `len` bytes (from a uchar array) into out_words little-endian uints.
+// out_words = 16 for 64-byte seed, 8 for 32-byte final. len<=1024 (single chunk).
+static void blake3_hash(const uchar* in, uint len, uint out[16], int want_words) {
+    uint cv[8];
+    for (int i=0;i<8;i++) cv[i]=blake3_iv[i];
+    uint nblocks = (len + 63) / 64; if (nblocks==0) nblocks=1;
+    uint outbuf[16];
+    for (uint b=0; b<nblocks; b++) {
+        uint off = b*64;
+        uint blen = (len - off) >= 64 ? 64 : (len - off);
+        uint m[16];
+        for (int w=0; w<16; w++) {
+            uint base = off + w*4;
+            uint b0 = base+0<len ? in[base+0] : 0;
+            uint b1 = base+1<len ? in[base+1] : 0;
+            uint b2 = base+2<len ? in[base+2] : 0;
+            uint b3 = base+3<len ? in[base+3] : 0;
+            m[w] = b0 | (b1<<8) | (b2<<16) | (b3<<24);
+        }
+        uint flags = 0;
+        if (b==0) flags |= CHUNK_START;
+        if (b==nblocks-1) flags |= CHUNK_END | ROOT;
+        blake3_compress(cv, m, 0u, 0u, blen, flags, outbuf);
+        if (b != nblocks-1) { for (int i=0;i<8;i++) cv[i]=outbuf[i]; }
+    }
+    for (int i=0;i<want_words;i++) out[i]=outbuf[i];
+}
+
+// =====================================================================
+//  FNV
+// =====================================================================
+static inline uint fnv1(uint u, uint v) { return (u * FNV_PRIME) ^ v; }
+
+// =====================================================================
+//  Dataset item calculation (1024-bit) - mirrors calculate_dataset_item_1024
+//  light cache is __global uint* (16 uints per hash512 item).
+// =====================================================================
+
+// keccak512 over a 16-uint (64-byte) buffer, little-endian pack to 8 ulong.
+static void keccak512_words(uint w[16]) {
+    ulong in[8], out[8];
+    for (int i=0;i<8;i++) in[i] = (ulong)w[2*i] | ((ulong)w[2*i+1] << 32);
+    keccak512_64(out, in);
+    for (int i=0;i<8;i++) { w[2*i] = (uint)(out[i] & 0xffffffffUL); w[2*i+1] = (uint)(out[i] >> 32); }
+}
+
+// Compute one 512-bit node (16 uints) at node index `nidx` into `mix[16]`.
+static void calc_node(__global const uint* cache, uint cache_items, uint nidx, uint mix[16]) {
+    uint idx0 = nidx % cache_items;
+    for (int i=0;i<16;i++) mix[i] = cache[idx0*16 + i];
+    mix[0] ^= nidx;
+    keccak512_words(mix);
+    for (uint j=0; j<PARENTS; j++) {
+        uint t = fnv1(nidx ^ j, mix[j & 15]);
+        uint pidx = t % cache_items;
+        for (int i=0;i<16;i++) mix[i] = fnv1(mix[i], cache[pidx*16 + i]);
+    }
+    keccak512_words(mix);
+}
+
+// DAG is split across up to 4 buffers (NVIDIA caps a single alloc at ~1/4 VRAM).
+// Item i lives in buffer (i / items_per_buf) at local index (i % items_per_buf).
+
+// dag item i (0..dag_items-1) = { node(2i), node(2i+1) }, 32 uints (128 bytes).
+__kernel void build_dag(uint start,
+                        __global uint* d0, __global uint* d1, __global uint* d2, __global uint* d3,
+                        uint items_per_buf, __global const uint* cache,
+                        uint dag_items, uint cache_items) {
+    uint i = start + get_global_id(0);
+    if (i >= dag_items) return;
+    uint n0[16], n1[16];
+    calc_node(cache, cache_items, 2*i,   n0);
+    calc_node(cache, cache_items, 2*i+1, n1);
+    uint b = i / items_per_buf, loc = i - b*items_per_buf;
+    __global uint* base = d0;
+    if (b==1) base=d1; else if (b==2) base=d2; else if (b==3) base=d3;
+    __global uint* d = base + (ulong)loc*32;
+    for (int k=0;k<16;k++) { d[k]=n0[k]; d[16+k]=n1[k]; }
+}
+
+static inline __global const uint* dag_item(uint p, uint items_per_buf,
+        __global const uint* d0, __global const uint* d1,
+        __global const uint* d2, __global const uint* d3) {
+    uint b = p / items_per_buf, loc = p - b*items_per_buf;
+    __global const uint* base = d0;
+    if (b==1) base=d1; else if (b==2) base=d2; else if (b==3) base=d3;
+    return base + (ulong)loc*32;
+}
+
+// =====================================================================
+//  FDCXHash core (mix loop) + full hash
+// =====================================================================
+
+// seed = 16 uints (64-byte BLAKE3 of header). Produces 8-uint (32-byte) mix_hash.
+static void fdcx_mix(__global const uint* d0, __global const uint* d1,
+                     __global const uint* d2, __global const uint* d3,
+                     uint items_per_buf, uint dag_items, const uint seed[16], uint mixhash[8]) {
+    // mix1024 = {seed, seed} -> 32 uints
+    uint mix[32];
+    for (int i=0;i<16;i++) { mix[i]=seed[i]; mix[16+i]=seed[i]; }
+
+    for (uint a=0; a<ACCESSES; a++) {
+        uint p0 = mix[0] % dag_items;
+        uint p1 = mix[4] % dag_items;
+        uint p2 = mix[8] % dag_items;
+        __global const uint* f0 = dag_item(p0, items_per_buf, d0,d1,d2,d3);
+        __global const uint* f1 = dag_item(p1, items_per_buf, d0,d1,d2,d3);
+        __global const uint* f2 = dag_item(p2, items_per_buf, d0,d1,d2,d3);
+        uint fetch0[32], fetch1[32], fetch2[32];
+        for (int j=0;j<32;j++) {
+            fetch0[j]=f0[j];
+            fetch1[j]=fnv1(mix[j], f1[j]);
+            fetch2[j]=mix[j] ^ f2[j];
+        }
+        // mix.word64[k] = fetch0*fetch1 + fetch2 (64-bit lanes, k=0..15)
+        for (int k=0;k<16;k++) {
+            ulong a0 = (ulong)fetch0[2*k] | ((ulong)fetch0[2*k+1]<<32);
+            ulong a1 = (ulong)fetch1[2*k] | ((ulong)fetch1[2*k+1]<<32);
+            ulong a2 = (ulong)fetch2[2*k] | ((ulong)fetch2[2*k+1]<<32);
+            ulong r = a0*a1 + a2;
+            mix[2*k]   = (uint)(r & 0xffffffffUL);
+            mix[2*k+1] = (uint)(r >> 32);
+        }
+    }
+    // collapse 32 -> 8 words via fnv
+    for (int i=0;i<32;i+=4) {
+        uint h1 = fnv1(mix[i],   mix[i+1]);
+        uint h2 = fnv1(h1,       mix[i+2]);
+        uint h3 = fnv1(h2,       mix[i+3]);
+        mixhash[i/4] = h3;
+    }
+}
+
+// Assemble the 80-byte header with `nonce` at bytes 76..79, BLAKE3 -> seed, mix, BLAKE3 final -> out8.
+static void fdcx_full_hash(__global const uchar* header80, uint nonce,
+                           __global const uint* d0, __global const uint* d1,
+                           __global const uint* d2, __global const uint* d3,
+                           uint items_per_buf, uint dag_items, uint out8[8]) {
+    uchar hdr[80];
+    for (int i=0;i<76;i++) hdr[i]=header80[i];
+    hdr[76]=(uchar)(nonce & 0xff);
+    hdr[77]=(uchar)((nonce>>8)&0xff);
+    hdr[78]=(uchar)((nonce>>16)&0xff);
+    hdr[79]=(uchar)((nonce>>24)&0xff);
+
+    uint seed[16];
+    blake3_hash(hdr, 80, seed, 16);
+
+    uint mixhash[8];
+    fdcx_mix(d0,d1,d2,d3, items_per_buf, dag_items, seed, mixhash);
+
+    // final = BLAKE3(seed(64) || mixhash(32)) -> 32 bytes
+    uchar fin[96];
+    for (int i=0;i<16;i++) { fin[i*4+0]=(uchar)(seed[i]&0xff); fin[i*4+1]=(uchar)((seed[i]>>8)&0xff);
+                             fin[i*4+2]=(uchar)((seed[i]>>16)&0xff); fin[i*4+3]=(uchar)((seed[i]>>24)&0xff); }
+    for (int i=0;i<8;i++)  { fin[64+i*4+0]=(uchar)(mixhash[i]&0xff); fin[64+i*4+1]=(uchar)((mixhash[i]>>8)&0xff);
+                             fin[64+i*4+2]=(uchar)((mixhash[i]>>16)&0xff); fin[64+i*4+3]=(uchar)((mixhash[i]>>24)&0xff); }
+    uint out16[16];
+    blake3_hash(fin, 96, out16, 8);
+    for (int i=0;i<8;i++) out8[i]=out16[i];
+}
+
+// =====================================================================
+//  Test / search kernels
+// =====================================================================
+
+// TEST: BLAKE3(header80 with nonce) -> 64-byte seed. Writes 16 uints for gid 0.
+__kernel void test_seed(__global const uchar* header80, uint nonce, __global uint* out) {
+    if (get_global_id(0) != 0) return;
+    uchar hdr[80];
+    for (int i=0;i<76;i++) hdr[i]=header80[i];
+    hdr[76]=(uchar)(nonce&0xff); hdr[77]=(uchar)((nonce>>8)&0xff);
+    hdr[78]=(uchar)((nonce>>16)&0xff); hdr[79]=(uchar)((nonce>>24)&0xff);
+    uint seed[16];
+    blake3_hash(hdr, 80, seed, 16);
+    for (int i=0;i<16;i++) out[i]=seed[i];
+}
+
+// TEST: full FDCXHash of header80+nonce -> 32-byte hash (8 uints) for gid 0.
+__kernel void test_hash(__global const uchar* header80, uint nonce,
+                        __global const uint* d0, __global const uint* d1,
+                        __global const uint* d2, __global const uint* d3,
+                        uint items_per_buf, uint dag_items, __global uint* out) {
+    if (get_global_id(0) != 0) return;
+    uint h[8];
+    fdcx_full_hash(header80, nonce, d0,d1,d2,d3, items_per_buf, dag_items, h);
+    for (int i=0;i<8;i++) out[i]=h[i];
+}
+
+// SEARCH: nonce = start + gid; if hash (as big-endian 256-bit) <= target -> record.
+// target passed as top 64 bits (big-endian) for the GPU pre-filter; host re-checks full 256-bit.
+// out[0]=count, out[1..]=winning nonces.
+__kernel void search(uint start_nonce, __global const uchar* header80,
+                     __global const uint* d0, __global const uint* d1,
+                     __global const uint* d2, __global const uint* d3,
+                     uint items_per_buf, uint dag_items,
+                     ulong target_top, __global uint* out) {
+    uint nonce = start_nonce + get_global_id(0);
+    uint h[8];
+    fdcx_full_hash(header80, nonce, d0,d1,d2,d3, items_per_buf, dag_items, h);
+    // PoW hash is compared big-endian; top 8 bytes = last two words (h[7],h[6]) as BE.
+    // h is little-endian words of the 32-byte output; byte0 = h[0]&0xff is the most-significant
+    // for Bitcoin-style (hash interpreted little-endian as a 256-bit number => low bytes first).
+    // We compare the full number: top 64 bits (most significant) = bytes 31..24 => words h[7],h[6] swapped.
+    ulong top = ((ulong)as_uchar4(h[7]).s3<<56)|((ulong)as_uchar4(h[7]).s2<<48)
+              | ((ulong)as_uchar4(h[7]).s1<<40)|((ulong)as_uchar4(h[7]).s0<<32)
+              | ((ulong)as_uchar4(h[6]).s3<<24)|((ulong)as_uchar4(h[6]).s2<<16)
+              | ((ulong)as_uchar4(h[6]).s1<<8) |((ulong)as_uchar4(h[6]).s0);
+    if (top <= target_top) {
+        uint slot = atomic_inc(&out[0]);
+        if (slot < 15) out[1+slot] = nonce;
+    }
+}
+
+// =====================================================================
+//  Cooperative path: COOP threads share one hash (coalesced quarter-item reads).
+//  Each lane owns 8 uints (one 256-bit quarter) of the 1024-bit mix; only the 3
+//  round indices, the seed and the final collapse cross lanes via __local.
+// =====================================================================
+#ifndef COOP
+#define COOP 4
+#endif
+#define COOP_MAX_SLOTS 64  // local size = COOP * slots, slots <= 64  (=> local <= 256)
+
+// out8 is valid on lane 0 only. Lseed[slot*16+i], Lp[slot*3+i], Lmh[slot*8+i].
+static void fdcx_full_hash_coop(
+        __global const uchar* header80, uint nonce,
+        __global const uint* d0, __global const uint* d1,
+        __global const uint* d2, __global const uint* d3,
+        uint items_per_buf, uint dag_items, uint lane, uint slot,
+        __local uint* Lseed, __local uint* Lp, __local uint* Lmh, uint out8[8]) {
+    // lane 0: seed = BLAKE3(header80 with nonce at 76..79)
+    if (lane == 0) {
+        uchar hdr[80];
+        for (int i=0;i<76;i++) hdr[i]=header80[i];
+        hdr[76]=(uchar)(nonce&0xff); hdr[77]=(uchar)((nonce>>8)&0xff);
+        hdr[78]=(uchar)((nonce>>16)&0xff); hdr[79]=(uchar)((nonce>>24)&0xff);
+        uint seed[16];
+        blake3_hash(hdr, 80, seed, 16);
+        for (int i=0;i<16;i++) Lseed[slot*16+i]=seed[i];
+    }
     barrier(CLK_LOCAL_MEM_FENCE);
-    for (uint i = 0; i < 256; ++i) {
-        uint ParentIdx = fnv(NodeIdx ^ i, dagNode[thread_id].dwords[i & 15]) % light_size;
-        indexes[thread_id] = ParentIdx;
+
+    // mix1024 = {seed,seed}; lane owns mix[8*lane .. 8*lane+7] = seed[(8*lane+j)&15]
+    uint m[8];
+    for (int j=0;j<8;j++) m[j] = Lseed[slot*16 + ((8*lane+j)&15)];
+
+    for (uint a=0; a<ACCESSES; a++) {
+        // indices from global mix[0],mix[4] (lane 0) and mix[8] (lane 1)
+        if (lane==0) { Lp[slot*3+0]=m[0]; Lp[slot*3+1]=m[4]; }
+        if (lane==1) { Lp[slot*3+2]=m[0]; }
         barrier(CLK_LOCAL_MEM_FENCE);
-
-        for (uint t = 0; t < 4; ++t) {
-            uint parentIndex = indexes[t];
-            parentNode = Cache + parentIndex;
-
-            dagNode[t].dqwords[thread_id] = fnv(dagNode[t].dqwords[thread_id], parentNode->dqwords[thread_id]);
-            barrier(CLK_LOCAL_MEM_FENCE);
+        uint p0 = Lp[slot*3+0] % dag_items;
+        uint p1 = Lp[slot*3+1] % dag_items;
+        uint p2 = Lp[slot*3+2] % dag_items;
+        barrier(CLK_LOCAL_MEM_FENCE);
+        __global const uint* f0 = dag_item(p0, items_per_buf, d0,d1,d2,d3) + 8*lane;
+        __global const uint* f1 = dag_item(p1, items_per_buf, d0,d1,d2,d3) + 8*lane;
+        __global const uint* f2 = dag_item(p2, items_per_buf, d0,d1,d2,d3) + 8*lane;
+        uint F0[8],F1[8],F2[8];
+        for (int j=0;j<8;j++) { F0[j]=f0[j]; F1[j]=fnv1(m[j],f1[j]); F2[j]=m[j]^f2[j]; }
+        for (int mm=0;mm<4;mm++) {
+            ulong a0=(ulong)F0[2*mm]|((ulong)F0[2*mm+1]<<32);
+            ulong a1=(ulong)F1[2*mm]|((ulong)F1[2*mm+1]<<32);
+            ulong a2=(ulong)F2[2*mm]|((ulong)F2[2*mm+1]<<32);
+            ulong r=a0*a1+a2;
+            m[2*mm]=(uint)(r&0xffffffffUL); m[2*mm+1]=(uint)(r>>32);
         }
     }
-    DAGNode = dagNode[thread_id];
+    // collapse: lane L owns groups 2L (m[0..3]) and 2L+1 (m[4..7])
+    uint h1=fnv1(m[0],m[1]); h1=fnv1(h1,m[2]); Lmh[slot*8+2*lane]  =fnv1(h1,m[3]);
+    uint g1=fnv1(m[4],m[5]); g1=fnv1(g1,m[6]); Lmh[slot*8+2*lane+1]=fnv1(g1,m[7]);
+    barrier(CLK_LOCAL_MEM_FENCE);
 
-    SHA3_512(DAGNode.qwords);
+    if (lane==0) {
+        uchar fin[96];
+        for (int i=0;i<16;i++){ uint s=Lseed[slot*16+i];
+            fin[i*4+0]=(uchar)(s&0xff); fin[i*4+1]=(uchar)((s>>8)&0xff);
+            fin[i*4+2]=(uchar)((s>>16)&0xff); fin[i*4+3]=(uchar)((s>>24)&0xff); }
+        for (int i=0;i<8;i++){ uint mh=Lmh[slot*8+i];
+            fin[64+i*4+0]=(uchar)(mh&0xff); fin[64+i*4+1]=(uchar)((mh>>8)&0xff);
+            fin[64+i*4+2]=(uchar)((mh>>16)&0xff); fin[64+i*4+3]=(uchar)((mh>>24)&0xff); }
+        uint out16[16];
+        blake3_hash(fin, 96, out16, 8);
+        for (int i=0;i<8;i++) out8[i]=out16[i];
+    }
+}
 
-    __global Node *DAG;
-    if (NodeIdx & 2)
-        DAG = (__global Node *) _DAG1;
-    else
-        DAG = (__global Node *) _DAG0;
-    NodeIdx &= ~2;
-    //if (NodeIdx < DAG_SIZE)
-    DAG[(NodeIdx / 2) | (NodeIdx & 1)] = DAGNode;
+// TEST (coop): launch global = local = COOP (one hash group) so no thread diverges at a barrier.
+__kernel void test_hash_coop(__global const uchar* header80, uint nonce,
+                        __global const uint* d0, __global const uint* d1,
+                        __global const uint* d2, __global const uint* d3,
+                        uint items_per_buf, uint dag_items, __global uint* out) {
+    uint lane = get_local_id(0) % COOP;
+    uint slot = get_local_id(0) / COOP;
+    __local uint Lseed[COOP_MAX_SLOTS*16];
+    __local uint Lp[COOP_MAX_SLOTS*3];
+    __local uint Lmh[COOP_MAX_SLOTS*8];
+    uint h[8];
+    fdcx_full_hash_coop(header80, nonce, d0,d1,d2,d3, items_per_buf, dag_items,
+                        lane, slot, Lseed, Lp, Lmh, h);
+    if (lane==0) for (int i=0;i<8;i++) out[i]=h[i];
+}
+
+// SEARCH (coop): global size = nonces * COOP, local a multiple of COOP. nonce = start + gid/COOP.
+__kernel void search_coop(uint start_nonce, __global const uchar* header80,
+                     __global const uint* d0, __global const uint* d1,
+                     __global const uint* d2, __global const uint* d3,
+                     uint items_per_buf, uint dag_items,
+                     ulong target_top, __global uint* out) {
+    uint lane = get_local_id(0) % COOP;
+    uint slot = get_local_id(0) / COOP;
+    uint nonce = start_nonce + (get_global_id(0) / COOP);
+    __local uint Lseed[COOP_MAX_SLOTS*16];
+    __local uint Lp[COOP_MAX_SLOTS*3];
+    __local uint Lmh[COOP_MAX_SLOTS*8];
+    uint h[8];
+    fdcx_full_hash_coop(header80, nonce, d0,d1,d2,d3, items_per_buf, dag_items,
+                        lane, slot, Lseed, Lp, Lmh, h);
+    if (lane==0) {
+        ulong top = ((ulong)as_uchar4(h[7]).s3<<56)|((ulong)as_uchar4(h[7]).s2<<48)
+                  | ((ulong)as_uchar4(h[7]).s1<<40)|((ulong)as_uchar4(h[7]).s0<<32)
+                  | ((ulong)as_uchar4(h[6]).s3<<24)|((ulong)as_uchar4(h[6]).s2<<16)
+                  | ((ulong)as_uchar4(h[6]).s1<<8) |((ulong)as_uchar4(h[6]).s0);
+        if (top <= target_top) {
+            uint s = atomic_inc(&out[0]);
+            if (s < 15) out[1+s] = nonce;
+        }
+    }
 }

@@ -24,6 +24,9 @@
 
 #include <fdcxhash.h>
 
+#include <array>
+#include <vector>
+
 namespace dev
 {
 namespace eth
@@ -37,7 +40,8 @@ struct Result
 class EthashAux
 {
 public:
-    static Result eval(int epoch, h256 const& _headerHash, uint64_t _nonce) noexcept;
+    // Full FDCXHash verify of an 80-byte block header with _nonce injected at bytes 76-79.
+    static Result eval(std::array<uint8_t, 80> const& _header80, uint64_t _nonce) noexcept;
 };
 
 struct EpochContext
@@ -60,6 +64,8 @@ struct WorkPackage
 
     h256 boundary;
     h256 header;  ///< When h256() means "pause until notified a new work package is available".
+    std::array<uint8_t, 80> header80{};  ///< Full 80-byte FDCX block header (filled by the Bitcoin GBT client).
+    std::vector<uint8_t> coinbase;  ///< Serialized coinbase tx; lets the GBT client rebuild the block on submit.
     h256 seed;
 
     int epoch = -1;

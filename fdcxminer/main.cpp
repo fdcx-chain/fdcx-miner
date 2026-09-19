@@ -36,6 +36,8 @@
 #endif
 #include <libpoolprotocols/PoolManager.h>
 
+#include "FdcxAddress.h"
+
 #if API_CORE
 #include <libapicore/ApiServer.h>
 #include <regex>
@@ -274,6 +276,8 @@ public:
         vector<string> pools;
         app.add_option("-P,--pool", pools, "");
 
+        app.add_option("--wallet", m_wallet, "");  // FDCX payout address for gbt:// solo mining
+
         app.add_option("--failover-timeout", m_PoolSettings.poolFailoverTimeout, "")
             ->check(CLI::Range(0, 999));
 
@@ -490,6 +494,13 @@ public:
                 std::string what = "-tstop must be greater than -tstart";
                 throw std::invalid_argument(what);
             }
+        }
+
+        // Decode the payout address for solo (gbt://) mining into a scriptPubKey.
+        if (!m_wallet.empty())
+        {
+            if (!fdcxaddr::toScript(m_wallet, m_PoolSettings.coinbaseScript))
+                throw std::invalid_argument("--wallet is not a valid FDCX address: " + m_wallet);
         }
 
         // Output warnings if any
@@ -714,6 +725,10 @@ public:
             {
                 if (!it->second.clDetected ||
                     it->second.subscriptionType != DeviceSubscriptionTypeEnum::None)
+                    continue;
+                // Auto-selection skips integrated GPUs (useless for FDCXHash); an explicit
+                // --opencl-devices list overrides this and subscribes them anyway.
+                if (it->second.clDeviceIntegrated)
                     continue;
                 it->second.subscriptionType = DeviceSubscriptionTypeEnum::OpenCL;
             }
@@ -1265,6 +1280,8 @@ private:
     MinerType m_minerType = MinerType::Mixed;
     OperationMode m_mode = OperationMode::None;
     bool m_shouldListDevices = false;
+
+    std::string m_wallet;  // FDCX payout address for gbt:// solo mining (--wallet)
 
     FarmSettings m_FarmSettings;  // Operating settings for Farm
     PoolSettings m_PoolSettings;  // Operating settings for PoolManager

@@ -158,6 +158,28 @@ int main(int argc, char** argv){
         clReleaseKernel(k);
     }
 
+    // --- Test E: cooperative full FDCXHash KAT (COOP threads share one hash) ---
+    {
+        const size_t COOP=4;  // must match #define COOP in fdcxhash.cl
+        cl_kernel k=clCreateKernel(prog,"test_hash_coop",&err); CK(err);
+        CK(clSetKernelArg(k,0,sizeof(cl_mem),&d_hdr));
+        CK(clSetKernelArg(k,1,4,&nonce));
+        CK(clSetKernelArg(k,2,sizeof(cl_mem),&d_dag[0]));
+        CK(clSetKernelArg(k,3,sizeof(cl_mem),&d_dag[1]));
+        CK(clSetKernelArg(k,4,sizeof(cl_mem),&d_dag[2]));
+        CK(clSetKernelArg(k,5,sizeof(cl_mem),&d_dag[3]));
+        CK(clSetKernelArg(k,6,4,&items_per_buf));
+        CK(clSetKernelArg(k,7,4,&dag_items));
+        CK(clSetKernelArg(k,8,sizeof(cl_mem),&d_out));
+        size_t g=COOP,l=COOP; CK(clEnqueueNDRangeKernel(q,k,1,nullptr,&g,&l,0,nullptr,nullptr)); CK(clFinish(q));
+        uint8_t ghash[32]; CK(clEnqueueReadBuffer(q,d_out,CL_TRUE,0,32,ghash,0,nullptr,nullptr));
+        uint8_t chash[32]; FDCXHash::hash(chash,c,hdr,80);
+        bool ok=std::memcmp(ghash,chash,32)==0;
+        std::printf("Test E (cooperative FDCXHash KAT): %s\n", ok?"PASS":"FAIL");
+        std::printf("  GPU "); hex(ghash,32); std::printf("\n  CPU "); hex(chash,32); std::printf("\n");
+        clReleaseKernel(k);
+    }
+
     // --- Bench: search kernel (target=0 so no atomics) ---
     {
         cl_kernel k=clCreateKernel(prog,"search",&err); CK(err);

@@ -10,7 +10,7 @@
 #include <libcore/Farm.h>
 
 #include "CLMiner.h"
-#include "fdcxhash.h"
+#include "fdcxhash_cl.h"
 
 #if defined(_WIN32)
 #ifndef NOMINMAX

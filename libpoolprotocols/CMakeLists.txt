@@ -1,9 +1,11 @@
 set(SOURCES
 	PoolURI.cpp PoolURI.h
 	PoolClient.h
+	FdcxUtil.h
 	PoolManager.h PoolManager.cpp
 	testing/SimulateClient.h testing/SimulateClient.cpp
 	stratum/EthStratumClient.h stratum/EthStratumClient.cpp
+	stratum/FdcxStratumClient.h stratum/FdcxStratumClient.cpp
 	getwork/EthGetworkClient.h getwork/EthGetworkClient.cpp
 	getblocktemplate/FdcxSoloClient.h getblocktemplate/FdcxSoloClient.cpp
 )
@@ -19,6 +21,7 @@ target_include_directories(poolprotocols PRIVATE ..)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 	set_source_files_properties(
 		stratum/EthStratumClient.cpp
+		stratum/FdcxStratumClient.cpp
 		getwork/EthGetworkClient.cpp
 		getblocktemplate/FdcxSoloClient.cpp
 		PROPERTIES COMPILE_OPTIONS "-Wno-deprecated-declarations;-Wno-array-bounds;-Wno-stringop-overflow")

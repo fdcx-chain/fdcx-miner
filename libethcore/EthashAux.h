@@ -66,6 +66,8 @@ struct WorkPackage
     h256 header;  ///< When h256() means "pause until notified a new work package is available".
     std::array<uint8_t, 80> header80{};  ///< Full 80-byte FDCX block header (filled by the Bitcoin GBT client).
     std::vector<uint8_t> coinbase;  ///< Serialized coinbase tx; lets the GBT client rebuild the block on submit.
+    std::string extraNonce2;  ///< Stratum: chosen extranonce2 (hex) for this job's coinbase.
+    std::string ntimeHex;     ///< Stratum: ntime (hex) this job was built with (echoed back on submit).
     h256 seed;
 
     int epoch = -1;

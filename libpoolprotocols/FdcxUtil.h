@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace fdcx
+namespace fdcxutil
 {
 inline std::string toHexStr(const uint8_t* b, size_t n)
 {
@@ -236,4 +236,4 @@ inline std::array<uint8_t, 32> boundaryFromDiff(double diff)
         be[i] = le[31 - i];
     return be;
 }
-}  // namespace fdcx
+}  // namespace fdcxutil

@@ -28,12 +28,6 @@
 #if FDCX_OPENCL
 #include <libfdcxhash-cl/CLMiner.h>
 #endif
-#if ETH_ETHASHCUDA
-#include <libethash-cuda/CUDAMiner.h>
-#endif
-#if ETH_ETHASHCPU
-#include <libethash-cpu/CPUMiner.h>
-#endif
 #include <libpoolprotocols/PoolManager.h>
 
 #include "FdcxAddress.h"
@@ -51,7 +45,7 @@
 
 using namespace std;
 using namespace dev;
-using namespace dev::eth;
+using namespace dev::fdcx;
 
 
 // Global vars
@@ -63,7 +57,7 @@ boost::asio::io_service g_io_service;  // The IO service itself
 
 struct MiningChannel : public LogChannel
 {
-    static const char* name() { return EthGreen " m"; }
+    static const char* name() { return FdcxGreen " m"; }
     static const int verbosity = 2;
 };
 
@@ -235,12 +229,6 @@ public:
 #if FDCX_OPENCL
                 "cl",
 #endif
-#if ETH_ETHASHCUDA
-                "cu",
-#endif
-#if ETH_ETHASHCPU
-                "cp",
-#endif
 #if API_CORE
                 "api",
 #endif
@@ -314,7 +302,7 @@ public:
 
 #endif
 
-#if FDCX_OPENCL || ETH_ETHASHCUDA || ETH_ETHASH_CPU
+#if FDCX_OPENCL
 
         app.add_flag("--list-devices", m_shouldListDevices, "");
 
@@ -335,30 +323,7 @@ public:
 
 #endif
 
-#if ETH_ETHASHCUDA
 
-        app.add_option("--cuda-devices,--cu-devices", m_CUSettings.devices, "");
-
-        app.add_option("--cuda-grid-size,--cu-grid-size", m_CUSettings.gridSize, "")
-            ->check(CLI::Range(1, 131072));
-
-        app.add_option("--cuda-block-size,--cu-block-size", m_CUSettings.blockSize, "")
-            ->check(CLI::IsMember({32, 64, 128, 256}));
-
-        string sched = "sync";
-        app.add_option("--cuda-schedule,--cu-schedule", sched, "")
-            ->check(CLI::IsMember({"auto", "spin", "yield", "sync"}));
-
-        app.add_option("--cuda-streams,--cu-streams", m_CUSettings.streams, "")
-            ->check(CLI::Range(1, 99));
-
-#endif
-
-#if ETH_ETHASHCPU
-
-        app.add_option("--cpu-devices,--cp-devices", m_CPSettings.devices, "");
-
-#endif
 
         app.add_flag("--noeval", m_FarmSettings.noEval, "");
 
@@ -371,9 +336,6 @@ public:
         app.add_flag("-U,--cuda", cuda_miner, "");
 
         bool cpu_miner = false;
-#if ETH_ETHASHCPU
-        app.add_flag("--cpu", cpu_miner, "");
-#endif
         auto sim_opt = app.add_option("-Z,--simulation,-M,--benchmark", m_PoolSettings.benchmarkBlock, "");
 
         app.add_option("--tstop", m_FarmSettings.tempStop, "")->check(CLI::Range(30, 100));
@@ -478,16 +440,6 @@ public:
         }
 
 
-#if ETH_ETHASHCUDA
-        if (sched == "auto")
-            m_CUSettings.schedule = 0;
-        else if (sched == "spin")
-            m_CUSettings.schedule = 1;
-        else if (sched == "yield")
-            m_CUSettings.schedule = 2;
-        else if (sched == "sync")
-            m_CUSettings.schedule = 4;
-#endif
 
         if (m_FarmSettings.tempStop)
         {
@@ -526,14 +478,6 @@ public:
         if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
             CLMiner::enumDevices(m_DevicesCollection);
 #endif
-#if ETH_ETHASHCUDA
-        if (m_minerType == MinerType::CUDA || m_minerType == MinerType::Mixed)
-            CUDAMiner::enumDevices(m_DevicesCollection);
-#endif
-#if ETH_ETHASHCPU
-        if (m_minerType == MinerType::CPU)
-            CPUMiner::enumDevices(m_DevicesCollection);
-#endif
 
         // Can't proceed without any GPU
         if (!m_DevicesCollection.size())
@@ -547,13 +491,6 @@ public:
             cout << setw(5) << "Type ";
             cout << setw(30) << "Name                          ";
 
-#if ETH_ETHASHCUDA
-            if (m_minerType == MinerType::CUDA || m_minerType == MinerType::Mixed)
-            {
-                cout << setw(5) << "CUDA ";
-                cout << setw(4) << "SM  ";
-            }
-#endif
 #if FDCX_OPENCL
             if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
                 cout << setw(5) << "CL   ";
@@ -576,13 +513,6 @@ public:
             cout << setw(5) << "---- ";
             cout << setw(30) << "----------------------------- ";
 
-#if ETH_ETHASHCUDA
-            if (m_minerType == MinerType::CUDA || m_minerType == MinerType::Mixed)
-            {
-                cout << setw(5) << "---- ";
-                cout << setw(4) << "--- ";
-            }
-#endif
 #if FDCX_OPENCL
             if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
                 cout << setw(5) << "---- ";
@@ -621,13 +551,6 @@ public:
                     break;
                 }
                 cout << setw(30) << (it->second.name).substr(0, 28);
-#if ETH_ETHASHCUDA
-                if (m_minerType == MinerType::CUDA || m_minerType == MinerType::Mixed)
-                {
-                    cout << setw(5) << (it->second.cuDetected ? "Yes" : "");
-                    cout << setw(4) << it->second.cuCompute;
-                }
-#endif
 #if FDCX_OPENCL
                 if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
                     cout << setw(5) << (it->second.clDetected ? "Yes" : "");
@@ -654,23 +577,6 @@ public:
         // Use CUDA first when available then, as second, OpenCL
 
         // Apply discrete subscriptions (if any)
-#if ETH_ETHASHCUDA
-        if (m_CUSettings.devices.size() &&
-            (m_minerType == MinerType::CUDA || m_minerType == MinerType::Mixed))
-        {
-            for (auto index : m_CUSettings.devices)
-            {
-                if (index < m_DevicesCollection.size())
-                {
-                    auto it = m_DevicesCollection.begin();
-                    std::advance(it, index);
-                    if (!it->second.cuDetected)
-                        throw std::runtime_error("Can't CUDA subscribe a non-CUDA device.");
-                    it->second.subscriptionType = DeviceSubscriptionTypeEnum::Cuda;
-                }
-            }
-        }
-#endif
 #if FDCX_OPENCL
         if (m_CLSettings.devices.size() &&
             (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed))
@@ -691,36 +597,9 @@ public:
             }
         }
 #endif
-#if ETH_ETHASHCPU
-        if (m_CPSettings.devices.size() && (m_minerType == MinerType::CPU))
-        {
-            for (auto index : m_CPSettings.devices)
-            {
-                if (index < m_DevicesCollection.size())
-                {
-                    auto it = m_DevicesCollection.begin();
-                    std::advance(it, index);
-                    it->second.subscriptionType = DeviceSubscriptionTypeEnum::Cpu;
-                }
-            }
-        }
-#endif
 
 
         // Subscribe all detected devices
-#if ETH_ETHASHCUDA
-        if (!m_CUSettings.devices.size() &&
-            (m_minerType == MinerType::CUDA || m_minerType == MinerType::Mixed))
-        {
-            for (auto it = m_DevicesCollection.begin(); it != m_DevicesCollection.end(); it++)
-            {
-                if (!it->second.cuDetected ||
-                    it->second.subscriptionType != DeviceSubscriptionTypeEnum::None)
-                    continue;
-                it->second.subscriptionType = DeviceSubscriptionTypeEnum::Cuda;
-            }
-        }
-#endif
 #if FDCX_OPENCL
         if (!m_CLSettings.devices.size() &&
             (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed))
@@ -735,16 +614,6 @@ public:
                 if (it->second.clDeviceIntegrated)
                     continue;
                 it->second.subscriptionType = DeviceSubscriptionTypeEnum::OpenCL;
-            }
-        }
-#endif
-#if ETH_ETHASHCPU
-        if (!m_CPSettings.devices.size() &&
-            (m_minerType == MinerType::CPU))
-        {
-            for (auto it = m_DevicesCollection.begin(); it != m_DevicesCollection.end(); it++)
-            {
-                it->second.subscriptionType = DeviceSubscriptionTypeEnum::Cpu;
             }
         }
 #endif
@@ -790,12 +659,6 @@ public:
 #if FDCX_OPENCL
              << "    -G,--opencl         Mine/Benchmark using OpenCL only" << endl
 #endif
-#if ETH_ETHASHCUDA
-             << "    -U,--cuda           Mine/Benchmark using CUDA only" << endl
-#endif
-#if ETH_ETHASHCPU
-             << "    --cpu               Development ONLY ! (NO MINING)" << endl
-#endif
              << endl
              << "Connection options :" << endl
              << endl
@@ -815,12 +678,6 @@ public:
 #if FDCX_OPENCL
              << "cl,"
 #endif
-#if ETH_ETHASHCUDA
-             << "cu,"
-#endif
-#if ETH_ETHASHCPU
-             << "cp,"
-#endif
 #if API_CORE
              << "api,"
 #endif
@@ -830,12 +687,6 @@ public:
              << "                        'test' Benchmark/Simulation options" << endl
 #if FDCX_OPENCL
              << "                        'cl'   Extended OpenCL options" << endl
-#endif
-#if ETH_ETHASHCUDA
-             << "                        'cu'   Extended CUDA options" << endl
-#endif
-#if ETH_ETHASHCPU
-             << "                        'cp'   Extended CPU options" << endl
 #endif
 #if API_CORE
              << "                        'api'  API and Http monitoring interface" << endl

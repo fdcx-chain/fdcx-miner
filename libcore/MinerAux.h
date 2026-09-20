@@ -29,7 +29,7 @@
 
 namespace dev
 {
-namespace eth
+namespace fdcx
 {
 struct Result
 {
@@ -76,7 +76,7 @@ struct WorkPackage
     uint64_t startNonce = 0;
     uint16_t exSizeBytes = 0;
 
-    std::string algo = "ethash";
+    std::string algo = "fdcxhash";
 };
 
 struct Solution
@@ -88,5 +88,5 @@ struct Solution
     unsigned midx;                                 // Originating miner Id
 };
 
-}  // namespace eth
+}  // namespace fdcx
 }  // namespace dev

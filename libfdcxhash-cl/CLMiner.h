@@ -40,7 +40,7 @@
 
 namespace dev
 {
-namespace eth
+namespace fdcx
 {
 class CLMiner : public Miner
 {
@@ -92,5 +92,5 @@ private:
 
 };
 
-}  // namespace eth
+}  // namespace fdcx
 }  // namespace dev

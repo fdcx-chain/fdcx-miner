@@ -50,16 +50,16 @@ static void fdcx_precise_sleep_ms(double ms)
 #endif
 
 using namespace dev;
-using namespace eth;
+using namespace fdcx;
 
 namespace dev
 {
-namespace eth
+namespace fdcx
 {
 
 struct CLChannel : public LogChannel
 {
-    static const char* name() { return EthOrange "cl"; }
+    static const char* name() { return FdcxOrange "cl"; }
     static const int verbosity = 2;
     static const bool debug = false;
 };
@@ -275,7 +275,7 @@ std::vector<cl::Device> getDevices(
 
 }  // namespace
 
-}  // namespace eth
+}  // namespace fdcx
 }  // namespace dev
 
 CLMiner::CLMiner(unsigned _index, CLSettings _settings, DeviceDescriptor& _device)
@@ -433,8 +433,8 @@ void CLMiner::workLoop()
                     m_lastNonce = nonce;
                     Farm::f().submitProof(Solution{
                         nonce, h256(), current, std::chrono::steady_clock::now(), m_index});
-                    cllog << EthWhite << "Job: " << current.header.abridged() << " Sol: 0x"
-                          << toHex(nonce) << EthReset;
+                    cllog << FdcxWhite << "Job: " << current.header.abridged() << " Sol: 0x"
+                          << toHex(nonce) << FdcxReset;
                 }
             }
 

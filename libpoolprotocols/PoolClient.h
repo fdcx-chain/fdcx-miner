@@ -14,7 +14,7 @@ using namespace std;
 
 namespace dev
 {
-namespace eth
+namespace fdcx
 {
 struct Session
 {
@@ -46,7 +46,7 @@ struct Session
     unsigned int timeout = 30;  // Default to 30 seconds
     string sessionId = "";
     string workerId = "";
-    string algo = "ethash";
+    string algo = "fdcxhash";
     unsigned int epoch = 0;
     chrono::steady_clock::time_point lastTxStamp = chrono::steady_clock::now();
 
@@ -118,5 +118,5 @@ protected:
     Connected m_onConnected;
     WorkReceived m_onWorkReceived;
 };
-}  // namespace eth
+}  // namespace fdcx
 }  // namespace dev

@@ -27,7 +27,7 @@ extern boost::asio::io_service g_io_service;
 
 using namespace std;
 using namespace dev;
-using namespace eth;
+using namespace fdcx;
 
 class FdcxStratumClient : public PoolClient
 {
@@ -45,7 +45,7 @@ public:
     bool isPendingState() override { return m_connecting.load(std::memory_order_relaxed); }
 
     void submitHashrate(uint64_t const& rate, string const& id) override;
-    void submitSolution(const dev::eth::Solution& solution) override;
+    void submitSolution(const dev::fdcx::Solution& solution) override;
 
 private:
     // transport
@@ -96,7 +96,7 @@ private:
     std::string m_prevHash, m_coinb1, m_coinb2, m_version, m_nbits, m_ntime;
     std::vector<std::string> m_merkle;
 
-    dev::eth::WorkPackage m_current;
+    dev::fdcx::WorkPackage m_current;
     std::chrono::steady_clock::time_point m_current_tstamp;
 
     // io

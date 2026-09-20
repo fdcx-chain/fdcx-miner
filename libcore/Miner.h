@@ -38,7 +38,7 @@ using namespace std;
 
 namespace dev
 {
-namespace eth
+namespace fdcx
 {
 enum class DeviceTypeEnum
 {
@@ -259,9 +259,9 @@ struct TelemetryType
         int hoursSize = (hours.count() > 9 ? (hours.count() > 99 ? 3 : 2) : 1);
         duration -= hours;
         auto minutes = std::chrono::duration_cast<std::chrono::minutes>(duration);
-        _ret << EthGreen << setw(hoursSize) << hours.count() << ":" << setfill('0') << setw(2)
-             << minutes.count() << EthReset << EthWhiteBold << " " << farm.solutions.str()
-             << EthReset << " ";
+        _ret << FdcxGreen << setw(hoursSize) << hours.count() << ":" << setfill('0') << setw(2)
+             << minutes.count() << FdcxReset << FdcxWhiteBold << " " << farm.solutions.str()
+             << FdcxReset << " ";
 
         /*
         Github : @AndreaLanfranchi
@@ -279,8 +279,8 @@ struct TelemetryType
             magnitude++;
         }
 
-        _ret << EthTealBold << std::fixed << std::setprecision(2) << hr << " "
-             << suffixes[magnitude] << EthReset << " - ";
+        _ret << FdcxTealBold << std::fixed << std::setprecision(2) << hr << " "
+             << suffixes[magnitude] << FdcxReset << " - ";
 
         int i = -1;                 // Current miner index
         int m = miners.size() - 1;  // Max miner index
@@ -291,15 +291,15 @@ struct TelemetryType
             if (hr > 0.0f)
                 hr /= pow(1000.0f, magnitude);
 
-            _ret << (miner.paused ? EthRed : "") << miner.prefix << i << " " << EthTeal
-                 << std::fixed << std::setprecision(2) << hr << EthReset;
+            _ret << (miner.paused ? FdcxRed : "") << miner.prefix << i << " " << FdcxTeal
+                 << std::fixed << std::setprecision(2) << hr << FdcxReset;
 
             if (hwmon)
-                _ret << " " << EthTeal << miner.sensors.str() << EthReset;
+                _ret << " " << FdcxTeal << miner.sensors.str() << FdcxReset;
 
             // Eventually push also solutions per single GPU
             if (g_logOptions & LOG_PER_GPU)
-                _ret << " " << EthTeal << miner.solutions.str() << EthReset;
+                _ret << " " << FdcxTeal << miner.solutions.str() << FdcxReset;
 
             // Separator if not the last miner index
             if (i < m)
@@ -476,5 +476,5 @@ private:
     atomic<bool> m_hashRateUpdate = {false};
 };
 
-}  // namespace eth
+}  // namespace fdcx
 }  // namespace dev

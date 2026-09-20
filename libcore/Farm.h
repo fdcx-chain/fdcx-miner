@@ -47,7 +47,7 @@ extern boost::asio::io_service g_io_service;
 
 namespace dev
 {
-namespace eth
+namespace fdcx
 {
 struct FarmSettings
 {
@@ -308,5 +308,5 @@ private:
     std::map<std::string, DeviceDescriptor>& m_DevicesCollection;
 };
 
-}  // namespace eth
+}  // namespace fdcx
 }  // namespace dev

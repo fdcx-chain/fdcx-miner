@@ -14,9 +14,9 @@
 
 using namespace std;
 using namespace dev;
-using namespace dev::eth;
+using namespace dev::fdcx;
 using namespace boost::placeholders;
-using namespace fdcx;  // FDCX serialization / hashing helpers (../FdcxUtil.h)
+using namespace fdcxutil;  // FDCX serialization / hashing helpers (../FdcxUtil.h)
 using boost::asio::ip::tcp;
 
 // ---------------------------------------------------------------------------
@@ -328,7 +328,7 @@ void FdcxSoloClient::processResponse(Json::Value& jRes)
         {
             if (m_onSolutionAccepted)
                 m_onSolutionAccepted(std::chrono::milliseconds(0), 0, false);
-            cnote << EthGreen << "Block accepted by the network" << EthReset;
+            cnote << FdcxGreen << "Block accepted by the network" << FdcxReset;
             // Advance to the next height immediately instead of waiting for the poll timer,
             // so we stop mining the just-solved height.
             requestTemplate();

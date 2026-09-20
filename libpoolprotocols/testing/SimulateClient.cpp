@@ -7,7 +7,7 @@
 using namespace std;
 using namespace std::chrono;
 using namespace dev;
-using namespace eth;
+using namespace fdcx;
 
 SimulateClient::SimulateClient(unsigned const& block) : PoolClient(), Worker("sim")
 {
@@ -34,9 +34,9 @@ void SimulateClient::connect()
 
 void SimulateClient::disconnect()
 {
-    cnote << "Simulation results : " << EthWhiteBold << "Max "
+    cnote << "Simulation results : " << FdcxWhiteBold << "Max "
           << dev::getFormattedHashes((double)hr_max, ScaleSuffix::Add, 6) << " Mean "
-          << dev::getFormattedHashes((double)hr_mean, ScaleSuffix::Add, 6) << EthReset;
+          << dev::getFormattedHashes((double)hr_mean, ScaleSuffix::Add, 6) << FdcxReset;
     
     m_conn->addDuration(m_session->duration());
     m_session = nullptr;

@@ -20,7 +20,7 @@
 #include "MinerAux.h"
 
 using namespace dev;
-using namespace eth;
+using namespace fdcx;
 
 Result MinerAux::eval(std::array<uint8_t, 80> const& _header80, uint64_t _nonce) noexcept
 {

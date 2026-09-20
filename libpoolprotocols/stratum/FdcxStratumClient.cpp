@@ -15,8 +15,8 @@
 
 using namespace std;
 using namespace dev;
-using namespace dev::eth;
-using namespace fdcx;  // FDCX serialization / hashing helpers (../FdcxUtil.h)
+using namespace dev::fdcx;
+using namespace fdcxutil;  // FDCX serialization / hashing helpers (../FdcxUtil.h)
 using namespace boost::placeholders;
 using boost::asio::ip::tcp;
 

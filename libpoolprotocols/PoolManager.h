@@ -17,7 +17,7 @@ using namespace std;
 
 namespace dev
 {
-namespace eth
+namespace fdcx
 {
 struct PoolSettings
 {
@@ -97,5 +97,5 @@ private:
     static PoolManager* m_this;
 };
 
-}  // namespace eth
+}  // namespace fdcx
 }  // namespace dev

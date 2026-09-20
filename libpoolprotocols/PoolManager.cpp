@@ -5,7 +5,7 @@
 
 using namespace std;
 using namespace dev;
-using namespace eth;
+using namespace fdcx;
 
 PoolManager* PoolManager::m_this = nullptr;
 
@@ -46,7 +46,7 @@ PoolManager::PoolManager(PoolSettings _settings)
         }
         else
         {
-            cnote << string(EthOrange "Solution 0x") + toHex(sol.nonce)
+            cnote << string(FdcxOrange "Solution 0x") + toHex(sol.nonce)
                   << " wasted. Waiting for connection...";
         }
 
@@ -192,9 +192,9 @@ void PoolManager::setClientHandlers()
         if (newDiff || newEpoch)
             showMiningAt();
 
-        cnote << "Job: " EthWhite << m_currentWp.header.abridged()
+        cnote << "Job: " FdcxWhite << m_currentWp.header.abridged()
               << (m_currentWp.block != -1 ? (" block " + to_string(m_currentWp.block)) : "")
-              << EthReset << " " << m_selectedHost;
+              << FdcxReset << " " << m_selectedHost;
 
         Farm::f().setWork(m_currentWp);
     });
@@ -204,7 +204,7 @@ void PoolManager::setClientHandlers()
             std::stringstream ss;
             ss << std::setw(4) << std::setfill(' ') << _responseDelay.count() << " ms. "
                << m_selectedHost;
-            cnote << EthLime "**Accepted" << (_asStale ? " stale": "") << EthReset << ss.str();
+            cnote << FdcxLime "**Accepted" << (_asStale ? " stale": "") << FdcxReset << ss.str();
             Farm::f().accountSolution(_minerIdx, SolutionAccountingEnum::Accepted);
         });
 
@@ -213,7 +213,7 @@ void PoolManager::setClientHandlers()
             std::stringstream ss;
             ss << std::setw(4) << std::setfill(' ') << _responseDelay.count() << " ms. "
                << m_selectedHost;
-            cwarn << EthRed "**Rejected" EthReset << ss.str();
+            cwarn << FdcxRed "**Rejected" FdcxReset << ss.str();
             Farm::f().accountSolution(_minerIdx, SolutionAccountingEnum::Rejected);
         });
 }
@@ -474,8 +474,8 @@ void PoolManager::showMiningAt()
         return;
 
     double d = dev::getHashesToTarget(m_currentWp.boundary.hex(HexPrefix::Add));
-    cnote << "Epoch : " EthWhite << m_currentWp.epoch << EthReset << " Difficulty : " EthWhite
-          << dev::getFormattedHashes(d) << EthReset;
+    cnote << "Epoch : " FdcxWhite << m_currentWp.epoch << FdcxReset << " Difficulty : " FdcxWhite
+          << dev::getFormattedHashes(d) << FdcxReset;
 }
 
 void PoolManager::failovertimer_elapsed(const boost::system::error_code& ec)

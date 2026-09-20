@@ -26,7 +26,7 @@ extern boost::asio::io_service g_io_service;
 
 using namespace std;
 using namespace dev;
-using namespace eth;
+using namespace fdcx;
 
 class FdcxSoloClient : public PoolClient
 {
@@ -38,7 +38,7 @@ public:
     void disconnect() override;
 
     void submitHashrate(uint64_t const& rate, string const& id) override;
-    void submitSolution(const dev::eth::Solution& solution) override;
+    void submitSolution(const dev::fdcx::Solution& solution) override;
 
 private:
     // async HTTP JSON-RPC transport
@@ -63,7 +63,7 @@ private:
     std::vector<uint8_t> m_coinbaseScript;  // payout scriptPubKey
     std::string m_authHeader;               // "Authorization: Basic <base64(user:pass)>"
 
-    dev::eth::WorkPackage m_current;
+    dev::fdcx::WorkPackage m_current;
     std::string m_lastPrevHash;             // detect new block to mine on
     std::string m_lastSubmittedJob;         // submit only one block per job (low-diff flood guard)
     uint32_t m_extranonce = 0;

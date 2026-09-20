@@ -14,7 +14,7 @@
 #include <libpoolprotocols/PoolManager.h>
 
 using namespace dev;
-using namespace dev::eth;
+using namespace dev::fdcx;
 using namespace std::chrono;
 
 using boost::asio::ip::tcp;

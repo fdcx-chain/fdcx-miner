@@ -23,17 +23,11 @@
 #include <libfdcxhash-cl/CLMiner.h>
 #endif
 
-#if ETH_ETHASHCUDA
-#include <libethash-cuda/CUDAMiner.h>
-#endif
 
-#if ETH_ETHASHCPU
-#include <libethash-cpu/CPUMiner.h>
-#endif
 
 namespace dev
 {
-namespace eth
+namespace fdcx
 {
 Farm* Farm::m_this = nullptr;
 
@@ -263,14 +257,6 @@ bool Farm::start()
         for (auto it = m_DevicesCollection.begin(); it != m_DevicesCollection.end(); it++)
         {
             TelemetryAccountType minerTelemetry;
-#if ETH_ETHASHCUDA
-            if (it->second.subscriptionType == DeviceSubscriptionTypeEnum::Cuda)
-            {
-                minerTelemetry.prefix = "cu";
-                m_miners.push_back(std::shared_ptr<Miner>(
-                    new CUDAMiner(m_miners.size(), m_CUSettings, it->second)));
-            }
-#endif
 #if FDCX_OPENCL
 
             if (it->second.subscriptionType == DeviceSubscriptionTypeEnum::OpenCL)
@@ -278,15 +264,6 @@ bool Farm::start()
                 minerTelemetry.prefix = "cl";
                 m_miners.push_back(std::shared_ptr<Miner>(
                     new CLMiner(m_miners.size(), m_CLSettings, it->second)));
-            }
-#endif
-#if ETH_ETHASHCPU
-
-            if (it->second.subscriptionType == DeviceSubscriptionTypeEnum::Cpu)
-            {
-                minerTelemetry.prefix = "cp";
-                m_miners.push_back(std::shared_ptr<Miner>(
-                    new CPUMiner(m_miners.size(), m_CPSettings, it->second)));
             }
 #endif
             if (minerTelemetry.prefix.empty())
@@ -688,5 +665,5 @@ bool Farm::spawn_file_in_bin_dir(const char* filename, const std::vector<std::st
 }
 
 
-}  // namespace eth
+}  // namespace fdcx
 }  // namespace dev

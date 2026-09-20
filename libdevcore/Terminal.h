@@ -4,70 +4,70 @@ namespace dev
 {
 namespace con
 {
-#define EthReset "\x1b[0m"  // Text Reset
+#define FdcxReset "\x1b[0m"  // Text Reset
 
 // Regular Colors
-#define EthBlack "\x1b[30m"   // Black
-#define EthCoal "\x1b[90m"    // Black
-#define EthGray "\x1b[37m"    // White
-#define EthWhite "\x1b[97m"   // White
-#define EthMaroon "\x1b[31m"  // Red
-#define EthRed "\x1b[91m"     // Red
-#define EthGreen "\x1b[32m"   // Green
-#define EthLime "\x1b[92m"    // Green
-#define EthOrange "\x1b[33m"  // Yellow
-#define EthYellow "\x1b[93m"  // Yellow
-#define EthNavy "\x1b[34m"    // Blue
-#define EthBlue "\x1b[94m"    // Blue
-#define EthViolet "\x1b[35m"  // Purple
-#define EthPurple "\x1b[95m"  // Purple
-#define EthTeal "\x1b[36m"    // Cyan
-#define EthCyan "\x1b[96m"    // Cyan
+#define FdcxBlack "\x1b[30m"   // Black
+#define FdcxCoal "\x1b[90m"    // Black
+#define FdcxGray "\x1b[37m"    // White
+#define FdcxWhite "\x1b[97m"   // White
+#define FdcxMaroon "\x1b[31m"  // Red
+#define FdcxRed "\x1b[91m"     // Red
+#define FdcxGreen "\x1b[32m"   // Green
+#define FdcxLime "\x1b[92m"    // Green
+#define FdcxOrange "\x1b[33m"  // Yellow
+#define FdcxYellow "\x1b[93m"  // Yellow
+#define FdcxNavy "\x1b[34m"    // Blue
+#define FdcxBlue "\x1b[94m"    // Blue
+#define FdcxViolet "\x1b[35m"  // Purple
+#define FdcxPurple "\x1b[95m"  // Purple
+#define FdcxTeal "\x1b[36m"    // Cyan
+#define FdcxCyan "\x1b[96m"    // Cyan
 
-#define EthBlackBold "\x1b[1;30m"   // Black
-#define EthCoalBold "\x1b[1;90m"    // Black
-#define EthGrayBold "\x1b[1;37m"    // White
-#define EthWhiteBold "\x1b[1;97m"   // White
-#define EthMaroonBold "\x1b[1;31m"  // Red
-#define EthRedBold "\x1b[1;91m"     // Red
-#define EthGreenBold "\x1b[1;32m"   // Green
-#define EthLimeBold "\x1b[1;92m"    // Green
-#define EthOrangeBold "\x1b[1;33m"  // Yellow
-#define EthYellowBold "\x1b[1;93m"  // Yellow
-#define EthNavyBold "\x1b[1;34m"    // Blue
-#define EthBlueBold "\x1b[1;94m"    // Blue
-#define EthVioletBold "\x1b[1;35m"  // Purple
-#define EthPurpleBold "\x1b[1;95m"  // Purple
-#define EthTealBold "\x1b[1;36m"    // Cyan
-#define EthCyanBold "\x1b[1;96m"    // Cyan
+#define FdcxBlackBold "\x1b[1;30m"   // Black
+#define FdcxCoalBold "\x1b[1;90m"    // Black
+#define FdcxGrayBold "\x1b[1;37m"    // White
+#define FdcxWhiteBold "\x1b[1;97m"   // White
+#define FdcxMaroonBold "\x1b[1;31m"  // Red
+#define FdcxRedBold "\x1b[1;91m"     // Red
+#define FdcxGreenBold "\x1b[1;32m"   // Green
+#define FdcxLimeBold "\x1b[1;92m"    // Green
+#define FdcxOrangeBold "\x1b[1;33m"  // Yellow
+#define FdcxYellowBold "\x1b[1;93m"  // Yellow
+#define FdcxNavyBold "\x1b[1;34m"    // Blue
+#define FdcxBlueBold "\x1b[1;94m"    // Blue
+#define FdcxVioletBold "\x1b[1;35m"  // Purple
+#define FdcxPurpleBold "\x1b[1;95m"  // Purple
+#define FdcxTealBold "\x1b[1;36m"    // Cyan
+#define FdcxCyanBold "\x1b[1;96m"    // Cyan
 
 // Background
-#define EthOnBlack "\x1b[40m"    // Black
-#define EthOnCoal "\x1b[100m"    // Black
-#define EthOnGray "\x1b[47m"     // White
-#define EthOnWhite "\x1b[107m"   // White
-#define EthOnMaroon "\x1b[41m"   // Red
-#define EthOnRed "\x1b[101m"     // Red
-#define EthOnGreen "\x1b[42m"    // Green
-#define EthOnLime "\x1b[102m"    // Green
-#define EthOnOrange "\x1b[43m"   // Yellow
-#define EthOnYellow "\x1b[103m"  // Yellow
-#define EthOnNavy "\x1b[44m"     // Blue
-#define EthOnBlue "\x1b[104m"    // Blue
-#define EthOnViolet "\x1b[45m"   // Purple
-#define EthOnPurple "\x1b[105m"  // Purple
-#define EthOnTeal "\x1b[46m"     // Cyan
-#define EthOnCyan "\x1b[106m"    // Cyan
+#define FdcxOnBlack "\x1b[40m"    // Black
+#define FdcxOnCoal "\x1b[100m"    // Black
+#define FdcxOnGray "\x1b[47m"     // White
+#define FdcxOnWhite "\x1b[107m"   // White
+#define FdcxOnMaroon "\x1b[41m"   // Red
+#define FdcxOnRed "\x1b[101m"     // Red
+#define FdcxOnGreen "\x1b[42m"    // Green
+#define FdcxOnLime "\x1b[102m"    // Green
+#define FdcxOnOrange "\x1b[43m"   // Yellow
+#define FdcxOnYellow "\x1b[103m"  // Yellow
+#define FdcxOnNavy "\x1b[44m"     // Blue
+#define FdcxOnBlue "\x1b[104m"    // Blue
+#define FdcxOnViolet "\x1b[45m"   // Purple
+#define FdcxOnPurple "\x1b[105m"  // Purple
+#define FdcxOnTeal "\x1b[46m"     // Cyan
+#define FdcxOnCyan "\x1b[106m"    // Cyan
 
 // Underline
-#define EthBlackUnder "\x1b[4;30m"   // Black
-#define EthGrayUnder "\x1b[4;37m"    // White
-#define EthMaroonUnder "\x1b[4;31m"  // Red
-#define EthGreenUnder "\x1b[4;32m"   // Green
-#define EthOrangeUnder "\x1b[4;33m"  // Yellow
-#define EthNavyUnder "\x1b[4;34m"    // Blue
-#define EthVioletUnder "\x1b[4;35m"  // Purple
-#define EthTealUnder "\x1b[4;36m"    // Cyan
+#define FdcxBlackUnder "\x1b[4;30m"   // Black
+#define FdcxGrayUnder "\x1b[4;37m"    // White
+#define FdcxMaroonUnder "\x1b[4;31m"  // Red
+#define FdcxGreenUnder "\x1b[4;32m"   // Green
+#define FdcxOrangeUnder "\x1b[4;33m"  // Yellow
+#define FdcxNavyUnder "\x1b[4;34m"    // Blue
+#define FdcxVioletUnder "\x1b[4;35m"  // Purple
+#define FdcxTealUnder "\x1b[4;36m"    // Cyan
 
 }  // namespace con
 

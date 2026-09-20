@@ -90,8 +90,12 @@ public:
         m_cliDisplayTimer.async_wait(m_io_strand.wrap(boost::bind(
             &MinerCLI::cliDisplayInterval_elapsed, this, boost::asio::placeholders::error)));
 
-        // Start io_service in it's own thread
-        m_io_thread = std::thread{boost::bind(&boost::asio::io_service::run, &g_io_service)};
+        // Start io_service in it's own thread (named so its log lines - pool/network
+        // callbacks + the CLI hashrate summary - aren't tagged "<unknown>").
+        m_io_thread = std::thread{[] {
+            dev::setThreadName("net");
+            g_io_service.run();
+        }};
 
         // Io service is now live and running
         // All components using io_service should post to reference of g_io_service

@@ -5,7 +5,7 @@
     Polls the node's getblocktemplate, assembles a coinbase-only block
     (BIP34 height + payout scriptPubKey) and 80-byte header, and feeds it to the
     Farm as a WorkPackage. On a solution it rebuilds the block and submitblock's it.
-    Reuses the async HTTP JSON-RPC transport pattern from EthGetworkClient (no libcurl).
+    Async HTTP JSON-RPC transport over Boost.Asio (no libcurl).
 */
 #pragma once
 
@@ -41,7 +41,7 @@ public:
     void submitSolution(const dev::eth::Solution& solution) override;
 
 private:
-    // async HTTP JSON-RPC (mirrors EthGetworkClient)
+    // async HTTP JSON-RPC transport
     void begin_connect();
     void handle_resolve(
         const boost::system::error_code& ec, boost::asio::ip::tcp::resolver::iterator i);

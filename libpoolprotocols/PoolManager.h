@@ -10,8 +10,6 @@
 
 #include "PoolClient.h"
 #include "getblocktemplate/FdcxSoloClient.h"
-#include "getwork/EthGetworkClient.h"
-#include "stratum/EthStratumClient.h"
 #include "stratum/FdcxStratumClient.h"
 #include "testing/SimulateClient.h"
 

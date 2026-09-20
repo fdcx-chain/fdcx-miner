@@ -9,8 +9,8 @@
 
 #include <json/json.h>
 
-#include <libethcore/Farm.h>
-#include <libethcore/Miner.h>
+#include <libcore/Farm.h>
+#include <libcore/Miner.h>
 #include <libpoolprotocols/PoolManager.h>
 
 using namespace dev;

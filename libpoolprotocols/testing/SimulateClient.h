@@ -4,9 +4,9 @@
 #include <iostream>
 
 #include <libdevcore/Worker.h>
-#include <libethcore/EthashAux.h>
-#include <libethcore/Farm.h>
-#include <libethcore/Miner.h>
+#include <libcore/MinerAux.h>
+#include <libcore/Farm.h>
+#include <libcore/Miner.h>
 
 #include "../PoolClient.h"
 

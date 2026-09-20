@@ -7,10 +7,10 @@
 #include <thread>
 #include <boost/dll.hpp>
 
-#include <libethcore/Farm.h>
+#include <libcore/Farm.h>
 
 #include "CLMiner.h"
-#include "ethash.h"
+#include "fdcxhash.h"
 
 #if defined(_WIN32)
 #ifndef NOMINMAX
@@ -294,14 +294,14 @@ CLMiner::~CLMiner()
     DEV_BUILD_LOG_PROGRAMFLOW(cllog, "cl-" << m_index << " CLMiner::~CLMiner() end");
 }
 
-// FDCXHash search results buffer (see ethash.cl `search`): 16 x uint32 =
+// FDCXHash search results buffer (see fdcxhash.cl `search`): 16 x uint32 =
 // out[0] = solution count, out[1..15] = candidate nonces.
 
 void CLMiner::workLoop()
 {
     uint32_t zero = 0;  // to reset the results count between runs
 
-    // Cooperative kernel: COOP threads per hash. MUST match `#define COOP` in ethash.cl.
+    // Cooperative kernel: COOP threads per hash. MUST match `#define COOP` in fdcxhash.cl.
     const uint32_t COOP = 4;
 
     uint64_t startNonce = 0;
@@ -783,12 +783,12 @@ bool CLMiner::initEpoch_internal()
         // patch source code
         // note: The kernels here are simply compiled version of the respective .cl kernels
         // into a byte array by bin2h.cmake. There is no need to load the file by hand in runtime
-        // See libethash-cl/CMakeLists.txt: add_custom_command()
+        // See libfdcxhash-cl/CMakeLists.txt: add_custom_command()
         // TODO: Just use C++ raw string literal.
         string code;
 
         cllog << "OpenCL kernel";
-        code = string(ethash_cl, ethash_cl + sizeof(ethash_cl));
+        code = string(fdcxhash_cl, fdcxhash_cl + sizeof(fdcxhash_cl));
 
 
         // create miner OpenCL program

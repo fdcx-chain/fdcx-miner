@@ -17,10 +17,10 @@
 
 
 #include <cstdint>
-#include <libethcore/Farm.h>
+#include <libcore/Farm.h>
 
-#if ETH_ETHASHCL
-#include <libethash-cl/CLMiner.h>
+#if FDCX_OPENCL
+#include <libfdcxhash-cl/CLMiner.h>
 #endif
 
 #if ETH_ETHASHCUDA
@@ -271,7 +271,7 @@ bool Farm::start()
                     new CUDAMiner(m_miners.size(), m_CUSettings, it->second)));
             }
 #endif
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
 
             if (it->second.subscriptionType == DeviceSubscriptionTypeEnum::OpenCL)
             {
@@ -493,7 +493,7 @@ void Farm::submitProofAsync(Solution const& _s)
 {
     if (!m_Settings.noEval)
     {
-        Result r = EthashAux::eval(_s.work.header80, _s.nonce);
+        Result r = MinerAux::eval(_s.work.header80, _s.nonce);
         if (r.value > _s.work.boundary)
         {
             accountSolution(_s.midx, SolutionAccountingEnum::Failed);

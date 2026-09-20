@@ -37,7 +37,7 @@ struct Result
     h256 mixHash;
 };
 
-class EthashAux
+class MinerAux
 {
 public:
     // Full FDCXHash verify of an 80-byte block header with _nonce injected at bytes 76-79.

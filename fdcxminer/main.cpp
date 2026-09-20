@@ -24,9 +24,9 @@
 #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
 
-#include <libethcore/Farm.h>
-#if ETH_ETHASHCL
-#include <libethash-cl/CLMiner.h>
+#include <libcore/Farm.h>
+#if FDCX_OPENCL
+#include <libfdcxhash-cl/CLMiner.h>
 #endif
 #if ETH_ETHASHCUDA
 #include <libethash-cuda/CUDAMiner.h>
@@ -232,7 +232,7 @@ public:
         app.add_option("-H,--help-ext", shelpExt, "")
             ->check(CLI::IsMember({
                 "con", "test",
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
                 "cl",
 #endif
 #if ETH_ETHASHCUDA
@@ -314,13 +314,13 @@ public:
 
 #endif
 
-#if ETH_ETHASHCL || ETH_ETHASHCUDA || ETH_ETHASH_CPU
+#if FDCX_OPENCL || ETH_ETHASHCUDA || ETH_ETHASH_CPU
 
         app.add_flag("--list-devices", m_shouldListDevices, "");
 
 #endif
 
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
 
         app.add_option("--opencl-device,--opencl-devices,--cl-devices", m_CLSettings.devices, "");
 
@@ -522,7 +522,7 @@ public:
 
     void execute()
     {
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
         if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
             CLMiner::enumDevices(m_DevicesCollection);
 #endif
@@ -554,13 +554,13 @@ public:
                 cout << setw(4) << "SM  ";
             }
 #endif
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
             if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
                 cout << setw(5) << "CL   ";
 #endif
             cout << resetiosflags(ios::left) << setw(13) << "Total Memory"
                  << " ";
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
             if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
             {
                 cout << resetiosflags(ios::left) << setw(13) << "Cl Max Alloc"
@@ -583,13 +583,13 @@ public:
                 cout << setw(4) << "--- ";
             }
 #endif
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
             if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
                 cout << setw(5) << "---- ";
 #endif
             cout << resetiosflags(ios::left) << setw(13) << "------------"
                  << " ";
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
             if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
             {
                 cout << resetiosflags(ios::left) << setw(13) << "------------"
@@ -628,13 +628,13 @@ public:
                     cout << setw(4) << it->second.cuCompute;
                 }
 #endif
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
                 if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
                     cout << setw(5) << (it->second.clDetected ? "Yes" : "");
 #endif
                 cout << resetiosflags(ios::left) << setw(13)
                      << getFormattedMemory((double)it->second.totalMemory) << " ";
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
                 if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
                 {
                     cout << resetiosflags(ios::left) << setw(13)
@@ -671,7 +671,7 @@ public:
             }
         }
 #endif
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
         if (m_CLSettings.devices.size() &&
             (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed))
         {
@@ -721,7 +721,7 @@ public:
             }
         }
 #endif
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
         if (!m_CLSettings.devices.size() &&
             (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed))
         {
@@ -787,7 +787,7 @@ public:
              << "    By default fdcxminer will try to use all devices types" << endl
              << "    it can detect. Optionally you can limit this behavior" << endl
              << "    setting either of the following options" << endl
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
              << "    -G,--opencl         Mine/Benchmark using OpenCL only" << endl
 #endif
 #if ETH_ETHASHCUDA
@@ -812,7 +812,7 @@ public:
              << endl
              << "    -h,--help           Displays this help text and exits" << endl
              << "    -H,--help-ext       TEXT {'con','test',"
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
              << "cl,"
 #endif
 #if ETH_ETHASHCUDA
@@ -828,7 +828,7 @@ public:
              << "                        Display help text about one of these contexts:" << endl
              << "                        'con'  Connections and their definitions" << endl
              << "                        'test' Benchmark/Simulation options" << endl
-#if ETH_ETHASHCL
+#if FDCX_OPENCL
              << "                        'cl'   Extended OpenCL options" << endl
 #endif
 #if ETH_ETHASHCUDA

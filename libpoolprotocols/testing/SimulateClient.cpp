@@ -57,7 +57,7 @@ void SimulateClient::submitSolution(const Solution& solution)
     // This is a fake submission only evaluated locally
     std::chrono::steady_clock::time_point submit_start = std::chrono::steady_clock::now();
     bool accepted =
-        EthashAux::eval(solution.work.header80, solution.nonce).value <= solution.work.boundary;
+        MinerAux::eval(solution.work.header80, solution.nonce).value <= solution.work.boundary;
     std::chrono::milliseconds response_delay_ms =
         std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - submit_start);

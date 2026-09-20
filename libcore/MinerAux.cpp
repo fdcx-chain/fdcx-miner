@@ -17,12 +17,12 @@
 
 #include <cstdint>
 #include <cstring>
-#include "EthashAux.h"
+#include "MinerAux.h"
 
 using namespace dev;
 using namespace eth;
 
-Result EthashAux::eval(std::array<uint8_t, 80> const& _header80, uint64_t _nonce) noexcept
+Result MinerAux::eval(std::array<uint8_t, 80> const& _header80, uint64_t _nonce) noexcept
 {
     // Mirror the GPU: inject the 32-bit nonce at bytes 76-79 (little-endian), then
     // full FDCXHash over the 80-byte header. Compared big-endian against the boundary.

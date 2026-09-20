@@ -33,7 +33,7 @@
 #include <libdevcore/Common.h>
 #include <libdevcore/Worker.h>
 
-#include <libethcore/Miner.h>
+#include <libcore/Miner.h>
 
 #include <libhwmon/wrapnvml.h>
 #if defined(__linux)

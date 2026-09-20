@@ -799,7 +799,7 @@ public:
              << endl
              << "Connection options :" << endl
              << endl
-             << "    -P,--pool           Stratum pool or http (getWork) connection as URL" << endl
+             << "    -P,--pool           Stratum pool or gbt (solo) connection as URL" << endl
              << "                        "
                 "scheme://[user[.workername][:password]@]hostname:port[/...]"
              << endl
@@ -997,7 +997,7 @@ public:
                  << "    --display-interval  INT[1 .. 1800] Default = 5" << endl
                  << "                        Statistic display interval in seconds" << endl
                  << "    --farm-recheck      INT[1 .. 99999] Default = 500" << endl
-                 << "                        Set polling interval for new work in getWork mode"
+                 << "                        Set polling interval for new work in gbt (solo) mode"
                  << endl
                  << "                        Value expressed in milliseconds" << endl
                  << "                        It has no meaning in stratum mode" << endl
@@ -1128,7 +1128,7 @@ public:
             cout << "Connections specifications :" << endl
                  << endl
                  << "    Whether you need to connect to a stratum pool or to make use of "
-                    "getWork "
+                    "getblocktemplate (gbt) "
                     "polling"
                  << endl
                  << "    mode (generally used to solo mine) you need to specify the connection "
@@ -1142,23 +1142,23 @@ public:
                  << "    " << endl
                  << "    where 'scheme' can be any of :" << endl
                  << "    " << endl
-                 << "    getwork    for http getWork mode" << endl
+                 << "    gbt        for Bitcoin getblocktemplate solo mining (against your fdcxd)" << endl
                  << "    stratum    for tcp stratum mode" << endl
                  << "    stratums   for tcp encrypted stratum mode" << endl
                  << "    stratumss  for tcp encrypted stratum mode with strong TLS 1.2 "
                     "validation"
                  << endl
                  << endl
-                 << "    Example 1: -P getwork://127.0.0.1:8545" << endl
+                 << "    Example 1 (solo): -P gbt://user:pass@127.0.0.1:13328 --wallet <FDCX address>" << endl
                  << "    Example 2: "
-                    "-P stratums://0x012345678901234567890234567890123.miner1@ethermine.org:5555"
+                    "-P stratum+tcp://<tfdcx-address>.miner1@pool.feardc.net:5555"
                  << endl
                  << "    Example 3: "
-                    "-P stratum://0x012345678901234567890234567890123.miner1@nanopool.org:9999/"
+                    "-P stratum://<tfdcx-address>.miner1@pool.feardc.net:9999/"
                     "john.doe%40gmail.com"
                  << endl
                  << "    Example 4: "
-                    "-P stratum://0x012345678901234567890234567890123@nanopool.org:9999/miner1/"
+                    "-P stratum://<tfdcx-address>@pool.feardc.net:9999/miner1/"
                     "john.doe%40gmail.com"
                  << endl
                  << endl
@@ -1171,9 +1171,9 @@ public:
                  << endl
                  << "    you need to further escape those backticks with backslash." << endl
                  << endl
-                 << "    Example : -P stratums://\\`account.121\\`.miner1:x@ethermine.org:5555"
+                 << "    Example : -P stratum+tcp://\\`account.121\\`.miner1:x@pool.feardc.net:5555"
                  << endl
-                 << "    Example : -P stratums://account%2e121.miner1:x@ethermine.org:5555" << endl
+                 << "    Example : -P stratum+tcp://account%2e121.miner1:x@pool.feardc.net:5555" << endl
                  << "    (In Windows backslashes are not needed)" << endl
                  << endl
                  << endl
@@ -1211,10 +1211,9 @@ public:
                  << endl
                  << "    Stratum variants :" << endl
                  << endl
-                 << "        stratum     Stratum" << endl
-                 << "        stratum1    Eth Proxy compatible" << endl
-                 << "        stratum2    EthereumStratum 1.0.0 (nicehash)" << endl
-                 << "        stratum3    EthereumStratum 2.0.0" << endl
+                 << "        stratum     Bitcoin stratum V1 (alias: stratum+tcp)" << endl
+                 << "        FDCX speaks Bitcoin Stratum V1 only; scheme suffixes 1/2/3 are inert."
+                 << endl
                  << endl
                  << "    Transport variants :" << endl
                  << endl

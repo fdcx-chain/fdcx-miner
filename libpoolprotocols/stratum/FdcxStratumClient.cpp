@@ -144,11 +144,20 @@ void FdcxStratumClient::handle_connect(const boost::system::error_code& ec)
         m_socket.set_option(boost::asio::ip::tcp::no_delay(true), no_delay_ec);
 
         m_connected.store(true, std::memory_order_relaxed);
+        m_connecting.store(false, std::memory_order_relaxed);
         m_session = unique_ptr<Session>(new Session);
         m_current_tstamp = std::chrono::steady_clock::now();
 
         recv();
         sendSubscribe();
+
+        // Start the farm now (mirrors the solo client): the miners must exist BEFORE the
+        // first mining.notify, so the epoch transition (-1 -> 0) in Farm::setWork pushes
+        // the DAG context to them. If we waited until authorize, the first job would set
+        // the epoch with no miners present and later same-epoch jobs never call setEpoch
+        // -> DAG size 0 -> crash. Shares are still gated on isAuthorized() in submitSolution.
+        if (m_onConnected)
+            m_onConnected();
 
         // Watchdog: drop the connection if no work arrives within the work timeout.
         m_workloop_timer.expires_from_now(boost::posix_time::milliseconds(m_workloop_interval));
@@ -307,6 +316,8 @@ void FdcxStratumClient::processResponse(Json::Value& jRes)
         }
         Json::Value r = jRes["result"];
         handleSubscribeResult(r);
+        if (m_session)
+            m_session->subscribed.store(true, std::memory_order_relaxed);
         sendAuthorize();
     }
     else if (id == m_authorizeId)
@@ -320,13 +331,8 @@ void FdcxStratumClient::processResponse(Json::Value& jRes)
             return;
         }
         if (m_session)
-        {
-            m_session->subscribed.store(true, std::memory_order_relaxed);
             m_session->authorized.store(true, std::memory_order_relaxed);
-        }
-        m_connecting.store(false, std::memory_order_relaxed);
-        if (m_onConnected)
-            m_onConnected();
+        cnote << "Authorized as " << m_worker;
     }
     else
     {
@@ -498,7 +504,7 @@ void FdcxStratumClient::buildWork(bool /*cleanJobs*/)
 
 void FdcxStratumClient::submitSolution(const Solution& solution)
 {
-    if (!isConnected())
+    if (!isConnected() || !isAuthorized())
         return;
 
     char nonceHex[9];

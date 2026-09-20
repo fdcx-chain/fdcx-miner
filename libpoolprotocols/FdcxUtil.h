@@ -18,10 +18,9 @@
 
 namespace fdcx
 {
-inline const char* k_hex = "0123456789abcdef";
-
 inline std::string toHexStr(const uint8_t* b, size_t n)
 {
+    static const char* k_hex = "0123456789abcdef";
     std::string s(n * 2, '0');
     for (size_t i = 0; i < n; i++)
     {

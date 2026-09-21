@@ -44,9 +44,9 @@ struct GenericGuardBool : GuardType
  * Mutex m;
  * unsigned d;
  * ...
- * ETH_(m) d = 1;
+ * DEV_GUARDED(m) d = 1;
  * ...
- * ETH_(m) { for (auto d = 10; d > 0; --d) foo(d); d = 0; }
+ * DEV_GUARDED(m) { for (auto d = 10; d > 0; --d) foo(d); d = 0; }
  * @endcode
  *
  * There are several variants of this basic mechanism for different Mutex types and Guards.
@@ -58,11 +58,11 @@ struct GenericGuardBool : GuardType
  * Mutex m;
  * int d;
  * ...
- * ETH_GUARDED(m)
+ * DEV_GUARDED(m)
  * {
  *   for (auto d = 50; d > 25; --d)
  *     foo(d);
- *   ETH_UNGUARDED(m)
+ *   DEV_UNGUARDED(m)
  *     bar();
  *   for (; d > 0; --d)
  *     foo(d);
@@ -71,6 +71,6 @@ struct GenericGuardBool : GuardType
  */
 
 #define DEV_GUARDED(MUTEX) \
-    for (GenericGuardBool<Guard, Mutex> __eth_l(MUTEX); __eth_l.b; __eth_l.b = false)
+    for (GenericGuardBool<Guard, Mutex> __dev_l(MUTEX); __dev_l.b; __dev_l.b = false)
 
 }  // namespace dev

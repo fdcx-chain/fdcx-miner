@@ -1,22 +1,77 @@
 # fdcxminer
 
-GPU miner for **FDCX** (FearDC) — implements the **FDCXHash** proof-of-work. **OpenCL** (NVIDIA + AMD); CUDA was dropped (nvcc needs MSVC on Windows, not our MSYS2/GCC toolchain).
+GPU miner for **FDCX** (FearDC) — implements the **FDCXHash** proof-of-work. **OpenCL** only
+(NVIDIA + AMD).
 
-Forked from [ethminer](https://github.com/ethereum-mining/ethminer) and adapted from Ethash to FDCXHash.
+Based on [ethminer](https://github.com/ethereum-mining/ethminer) (the Ethash GPU miner),
+reworked from Ethash to FDCXHash and pointed at a Bitcoin-style chain. See
+[Credits](#credits--based-on).
 
-> Status: testnet — mines FDCX blocks solo (`gbt://`) and via pool (`stratum+tcp://`). Under active development.
+> Status: testnet — mines FDCX blocks solo (`gbt://`) and via pool (`stratum+tcp://`).
+> Under active development.
 
-## Run
+## Features
 
-```bash
-fdcxminer -P gbt://user:pass@127.0.0.1:13328 --wallet <FDCX address>   # solo
-fdcxminer -P stratum+tcp://<FDCX address>@<pool host>:13330            # pool
+* OpenCL mining (NVIDIA + AMD)
+* On-GPU DAG generation, no DAG files on disk — FDCXHash's seed is fixed, so the dataset is
+  built **once at startup** (no epochs)
+* Solo mining via Bitcoin `getblocktemplate` (`gbt://`)
+* Pool mining via Bitcoin Stratum V1 (`stratum+tcp://`)
+* OpenCL device selection; multi-pool failover (repeat `-P`)
+
+## Requirements
+
+* A GPU with **≥ 6 GB VRAM** — the FDCXHash dataset is ~4.83 GB.
+* An up-to-date GPU driver, which provides the OpenCL **runtime**.
+
+## Usage
+
+fdcxminer is a command-line program. For the full option list:
+
+```sh
+fdcxminer --help
+```
+
+`fdcxminer -H con` lists the connection-URL forms; `-H cl` lists the OpenCL device options.
+
+```sh
+# Solo: mine directly against your own fdcxd node (getblocktemplate)
+fdcxminer -P gbt://user:pass@127.0.0.1:13328 --wallet <FDCX address>
+
+# Pool: mine via a stratum pool
+fdcxminer -P stratum+tcp://<FDCX address>@<pool host>:13330
 ```
 
 ## Build
 
-See [COMPILE.md](COMPILE.md) for the Linux and Windows toolchains and steps.
+See [COMPILE.md](COMPILE.md) for the Linux and Windows (MSYS2) toolchains and steps.
 
 ## License
 
-GPL-3.0, inherited from ethminer — see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for the fork's copyright and change notice. The upstream project's docs are preserved as [README-ETHMINER.md](README-ETHMINER.md) and [CHANGELOG-ETHMINER.md](CHANGELOG-ETHMINER.md).
+Licensed under the [GNU General Public License, Version 3](LICENSE). fdcxminer inherits
+ethminer's GPL-3.0 license; every upstream file's copyright and per-file GPL header are retained
+unchanged. The fork's copyright and change notice are in [NOTICE.md](NOTICE.md), and
+[CHANGELOG.md](CHANGELOG.md) records the fork's changes with upstream ethminer's version history
+preserved at the bottom.
+
+## Credits — based on
+
+fdcxminer is a fork of [ethminer](https://github.com/ethereum-mining/ethminer), the actively
+maintained Ethash GPU miner, which itself originated from [cpp-ethereum] and built on
+[Genoil's fork]. All upstream copyright and the GPL-3.0 license are retained.
+
+Original ethminer maintainers, authors and contributors (alphabetical):
+
+| Name                  | Contact                                                      |
+| --------------------- | ----------------------------------------------------------- |
+| Andrea Lanfranchi     | [@AndreaLanfranchi](https://github.com/AndreaLanfranchi)    |
+| EoD                   | [@EoD](https://github.com/EoD)                              |
+| Genoil                | [@Genoil](https://github.com/Genoil)                        |
+| goobur                | [@goobur](https://github.com/goobur)                        |
+| Marius van der Wijden | [@MariusVanDerWijden](https://github.com/MariusVanDerWijden) |
+| Paweł Bylica          | [@chfast](https://github.com/chfast)                        |
+| Philipp Andreas       | [@smurfy](https://github.com/smurfy)                        |
+| Stefan Oberhumer      | [@StefanOberhumer](https://github.com/StefanOberhumer)      |
+
+[cpp-ethereum]: https://github.com/ethereum/cpp-ethereum
+[Genoil's fork]: https://github.com/Genoil/cpp-ethereum

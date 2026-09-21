@@ -14,13 +14,16 @@ not the MSYS2/GCC toolchain the miner is built with).
 | OpenCL (link + headers) | `ocl-icd-opencl-dev` + `opencl-headers` | `mingw-w64-x86_64-opencl-icd` + `-opencl-headers` |
 | Runtime OpenCL | GPU driver's ICD | GPU driver (`System32\OpenCL.dll`) |
 
-The GPU driver provides the OpenCL **runtime**; the packages above only supply the link
-library + headers.
+The OpenCL link/header packages are needed **only for `-DUSE_SYS_OPENCL=ON`** (the recommended
+build). With the default `OFF`, Hunter builds the OpenCL loader + headers from source, so those
+system packages aren't required. Either way the GPU driver supplies the OpenCL **runtime**.
 
 ## Dependencies
 
 Boost, jsoncpp and CLI11 are built from source by Hunter into `~/.hunter` on first configure.
-OpenCL comes from the system/driver. `src/fdcx-hash` (FDCXHash, the PoW) is built from the tree.
+The standard build (`-DUSE_SYS_OPENCL=ON`) takes the OpenCL loader + headers from the system
+packages below; with the default `OFF`, Hunter would build OpenCL from source too. `src/fdcx-hash`
+(FDCXHash, the PoW) is built from the tree.
 
 **Linux (Debian/Ubuntu):**
 ```bash
@@ -39,7 +42,7 @@ Same commands on both platforms (run in the MINGW64 shell on Windows):
 
 ```bash
 cd src/fdcx-miner
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSE_SYS_OPENCL=ON -DBINKERN=OFF -DAPICORE=OFF
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSE_SYS_OPENCL=ON -DAPICORE=OFF
 cmake --build build
 ```
 
@@ -50,15 +53,11 @@ for a portable Windows `.exe` (copy the `.exe` alongside its `.cl` kernel).
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `FDCX_OPENCL` | `ON` | OpenCL GPU mining — the only backend. Leave on. |
 | `USE_SYS_OPENCL` | `OFF` | Link the OpenCL loader + headers from the system/driver instead of building the ICD from source. Recommended `ON`. |
-| `BINKERN` | `ON` | Install the prebuilt AMD binary kernels. Recommended **`OFF`** — the stale AMD `.bin` kernels would otherwise shadow our `fdcxhash.cl`. |
 | `APICORE` | `ON` | Build the API / monitoring server. `OFF` for a lean miner. |
-| `ETHDBUS` | `OFF` | D-Bus support (Linux). |
 | `DEVBUILD` | `OFF` | Extra developer-metric logging. |
 
-Recommended lean build: `-DUSE_SYS_OPENCL=ON -DBINKERN=OFF -DAPICORE=OFF`
-(`FDCX_OPENCL` is on by default, so it needs no flag).
+Recommended lean build: `-DUSE_SYS_OPENCL=ON -DAPICORE=OFF`
 
 ### Build-env requirements (CMake 4 / GCC 16)
 

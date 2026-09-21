@@ -25,9 +25,7 @@
 #endif
 
 #include <libcore/Farm.h>
-#if FDCX_OPENCL
 #include <libfdcxhash-cl/CLMiner.h>
-#endif
 #include <libpoolprotocols/PoolManager.h>
 
 #include "FdcxAddress.h"
@@ -62,10 +60,6 @@ struct MiningChannel : public LogChannel
 };
 
 #define minelog clog(MiningChannel)
-
-#if ETH_DBUS
-#include <fdcxminer/DBusInt.h>
-#endif
 
 class MinerCLI
 {
@@ -111,9 +105,6 @@ public:
                 PoolManager::p().isConnected() ? Farm::f().Telemetry().str() : "Not connected";
             minelog << logLine;
 
-#if ETH_DBUS
-            dbusint.send(Farm::f().Telemetry().str().c_str());
-#endif
             // Resubmit timer
             m_cliDisplayTimer.expires_from_now(boost::posix_time::seconds(m_cliDisplayInterval));
             m_cliDisplayTimer.async_wait(m_io_strand.wrap(boost::bind(
@@ -226,9 +217,7 @@ public:
         app.add_option("-H,--help-ext", shelpExt, "")
             ->check(CLI::IsMember({
                 "con", "test",
-#if FDCX_OPENCL
                 "cl",
-#endif
 #if API_CORE
                 "api",
 #endif
@@ -302,13 +291,10 @@ public:
 
 #endif
 
-#if FDCX_OPENCL
 
         app.add_flag("--list-devices", m_shouldListDevices, "");
 
-#endif
 
-#if FDCX_OPENCL
 
         app.add_option("--opencl-device,--opencl-devices,--cl-devices", m_CLSettings.devices, "");
 
@@ -317,7 +303,6 @@ public:
         app.add_option("--cl-local-work", m_CLSettings.localWorkSize, "")
             ->check(CLI::IsMember({64, 128, 256}));
 
-#endif
 
 
 
@@ -470,10 +455,8 @@ public:
 
     void execute()
     {
-#if FDCX_OPENCL
         if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
             CLMiner::enumDevices(m_DevicesCollection);
-#endif
 
         // Can't proceed without any GPU
         if (!m_DevicesCollection.size())
@@ -487,13 +470,10 @@ public:
             cout << setw(5) << "Type ";
             cout << setw(30) << "Name                          ";
 
-#if FDCX_OPENCL
             if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
                 cout << setw(5) << "CL   ";
-#endif
             cout << resetiosflags(ios::left) << setw(13) << "Total Memory"
                  << " ";
-#if FDCX_OPENCL
             if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
             {
                 cout << resetiosflags(ios::left) << setw(13) << "Cl Max Alloc"
@@ -501,7 +481,6 @@ public:
                 cout << resetiosflags(ios::left) << setw(13) << "Cl Max W.Grp"
                      << " ";
             }
-#endif
 
             cout << resetiosflags(ios::left) << endl;
             cout << setw(4) << "--- ";
@@ -509,13 +488,10 @@ public:
             cout << setw(5) << "---- ";
             cout << setw(30) << "----------------------------- ";
 
-#if FDCX_OPENCL
             if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
                 cout << setw(5) << "---- ";
-#endif
             cout << resetiosflags(ios::left) << setw(13) << "------------"
                  << " ";
-#if FDCX_OPENCL
             if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
             {
                 cout << resetiosflags(ios::left) << setw(13) << "------------"
@@ -523,7 +499,6 @@ public:
                 cout << resetiosflags(ios::left) << setw(13) << "------------"
                      << " ";
             }
-#endif
             cout << resetiosflags(ios::left) << endl;
             std::map<string, DeviceDescriptor>::iterator it = m_DevicesCollection.begin();
             while (it != m_DevicesCollection.end())
@@ -547,13 +522,10 @@ public:
                     break;
                 }
                 cout << setw(30) << (it->second.name).substr(0, 28);
-#if FDCX_OPENCL
                 if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
                     cout << setw(5) << (it->second.clDetected ? "Yes" : "");
-#endif
                 cout << resetiosflags(ios::left) << setw(13)
                      << getFormattedMemory((double)it->second.totalMemory) << " ";
-#if FDCX_OPENCL
                 if (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed)
                 {
                     cout << resetiosflags(ios::left) << setw(13)
@@ -561,7 +533,6 @@ public:
                     cout << resetiosflags(ios::left) << setw(13)
                          << getFormattedMemory((double)it->second.clMaxWorkGroup) << " ";
                 }
-#endif
                 cout << resetiosflags(ios::left) << endl;
                 it++;
             }
@@ -573,7 +544,6 @@ public:
         // Use CUDA first when available then, as second, OpenCL
 
         // Apply discrete subscriptions (if any)
-#if FDCX_OPENCL
         if (m_CLSettings.devices.size() &&
             (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed))
         {
@@ -592,11 +562,9 @@ public:
                 }
             }
         }
-#endif
 
 
         // Subscribe all detected devices
-#if FDCX_OPENCL
         if (!m_CLSettings.devices.size() &&
             (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed))
         {
@@ -612,7 +580,6 @@ public:
                 it->second.subscriptionType = DeviceSubscriptionTypeEnum::OpenCL;
             }
         }
-#endif
         // Count of subscribed devices
         int subscribedDevices = 0;
         for (auto it = m_DevicesCollection.begin(); it != m_DevicesCollection.end(); it++)
@@ -652,9 +619,7 @@ public:
              << "    By default fdcxminer will try to use all devices types" << endl
              << "    it can detect. Optionally you can limit this behavior" << endl
              << "    setting either of the following options" << endl
-#if FDCX_OPENCL
              << "    -G,--opencl         Mine/Benchmark using OpenCL only" << endl
-#endif
              << endl
              << "Connection options :" << endl
              << endl
@@ -671,9 +636,7 @@ public:
              << endl
              << "    -h,--help           Displays this help text and exits" << endl
              << "    -H,--help-ext       TEXT {'con','test',"
-#if FDCX_OPENCL
              << "cl,"
-#endif
 #if API_CORE
              << "api,"
 #endif
@@ -681,9 +644,7 @@ public:
              << "                        Display help text about one of these contexts:" << endl
              << "                        'con'  Connections and their definitions" << endl
              << "                        'test' Benchmark/Simulation options" << endl
-#if FDCX_OPENCL
              << "                        'cl'   Extended OpenCL options" << endl
-#endif
 #if API_CORE
              << "                        'api'  API and Http monitoring interface" << endl
 #endif
@@ -1156,10 +1117,6 @@ private:
     string m_api_address = "0.0.0.0";   // API interface binding address (Default any)
     int m_api_port = 0;                 // API interface binding port
     string m_api_password;              // API interface write protection password
-#endif
-
-#if ETH_DBUS
-    DBusInt dbusint;
 #endif
 };
 

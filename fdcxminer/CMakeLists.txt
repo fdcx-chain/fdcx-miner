@@ -16,22 +16,13 @@ endif()
 hunter_add_package(CLI11)
 find_package(CLI11 CONFIG REQUIRED)
 
-target_link_libraries(${EXECUTABLE} PRIVATE core poolprotocols devcore fdcxminer-buildinfo CLI11::CLI11 Boost::system Boost::thread)
+target_link_libraries(${EXECUTABLE} PRIVATE core poolprotocols devcore CLI11::CLI11 Boost::system Boost::thread)
 
 if(MINGW)
 	target_link_options(${EXECUTABLE} PRIVATE -Wl,--allow-multiple-definition)
 endif()
 if(WIN32)
 	target_link_libraries(${EXECUTABLE} PRIVATE ws2_32 mswsock)
-endif()
-
-if(ETHDBUS)
-	find_package(PkgConfig)
-	set( ENV{PKG_CONFIG_PATH} "$ENV{PKG_CONFIG_PATH}:/usr/lib/x86_64-linux-gnu/pkgconfig" )
-	pkg_check_modules(DBUS dbus-1)
-	include_directories(${DBUS_INCLUDE_DIRS})
-	link_directories(${DBUS_LIBRARY_DIRS})
-	target_link_libraries(${EXECUTABLE} PRIVATE ${DBUS_LIBRARIES})
 endif()
 
 if(APICORE)

@@ -1,7 +1,154 @@
 # Changelog
 
-Notable changes to **fdcxminer**. Upstream ethminer history is preserved in [CHANGELOG-ETHMINER.md](CHANGELOG-ETHMINER.md).
+Notable changes in **fdcxminer** relative to upstream **ethminer** (© the ethminer authors,
+GPL-3.0). This file records what the FDCX fork adds, changes, and removes; upstream ethminer's
+own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0).
 
 ## [Unreleased]
 
-_Pre-release. Development changes are tracked in git history until the first tagged release._
+Pre-release. fdcxminer is ethminer reworked from Ethash to **FDCXHash** (the node's
+ASIC-resistant PoW) and pointed at a Bitcoin-style chain, then trimmed to a single-purpose
+OpenCL miner. Development is tracked in git until the first tagged release.
+
+### Changed
+- **PoW: Ethash → FDCXHash.** Host hashing/verify now links the node's `src/fdcx-hash` (single
+  source of truth, no vendored copy); `EpochContext` holds our light cache. The OpenCL kernel
+  (`libfdcxhash-cl/kernels/cl/fdcxhash.cl`) was rewritten to FDCXHash — BLAKE3 + the FishHash
+  mix + on-GPU DAG generation — and is GPU-vs-CPU **bit-exact** (KAT). Our seed is fixed, so the
+  ~4.83 GB DAG is built **once at startup** (no Ethash epochs).
+- **Work model widened** from a 32-byte Ethash work-hash to the **80-byte Bitcoin header**;
+  boundary = 256-bit target. The GPU filters on the top 64 bits and the host re-hashes with
+  `FDCXHash::hash` for the full 256-bit target check before submitting.
+- **Rebrand ethminer → fdcxminer** throughout (binary + internals): dirs/targets
+  `libethcore`→`libcore`, `libethash-cl`→`libfdcxhash-cl`; class/file `EthashAux`→`MinerAux`;
+  kernel `ethash.cl`→`fdcxhash.cl` (generated header `fdcxhash_cl.h`); namespace
+  `dev::eth`→`dev::fdcx`; `Eth*` colour macros→`Fdcx*`; `"ethash"` algo strings→`"fdcxhash"`.
+- **OpenCL is the only backend, unconditionally** — removed the `FDCX_OPENCL` build option and
+  its 18 source guards; the miner always builds the OpenCL path.
+- **Low host-CPU mining:** the OpenCL loop waits on the kernel-completion event (self-tuning,
+  via a high-resolution waitable timer on Windows) instead of a blocking busy-spin (~6% → ~0.2%
+  CPU) at full hashrate.
+- **Build wiring:** vendored **cable 0.2.14 → 0.5.0**; bumped HunterGate's generated
+  `cmake_minimum_required` **3.0 → 3.10** (silences the CMake deprecation warning); the C++
+  standard is set once, at **C++14**, via the cable `cxx14` toolchain. Hunter still fetches
+  Boost/jsoncpp/CLI11; OpenCL comes from the system with `-DUSE_SYS_OPENCL=ON` (the standard
+  build) or from Hunter by default.
+
+### Added
+- **Bitcoin solo client** `FdcxSoloClient` (`libpoolprotocols/getblocktemplate/`):
+  `getblocktemplate`/`submitblock` over async JSON-RPC, `gbt://` scheme, `--wallet <FDCX addr>`
+  decoded in `FdcxAddress.h` (base58check P2PKH/P2SH + bech32/bech32m, main/test/regtest).
+- **Bitcoin stratum client** `FdcxStratumClient` (`libpoolprotocols/stratum/`): Stratum V1 over
+  plain TCP (subscribe/authorize/set_difficulty/notify/submit), assembles coinbase + merkle +
+  the serialized 80-byte header; connect with `stratum+tcp://<FDCX addr>@<pool>:port`.
+- **Cooperative OpenCL kernel** (`search_coop`, 4 threads/hash) — ~22 MH/s on an RTX 4060 Ti.
+  Shared solo/stratum helpers in `FdcxUtil.h`.
+
+### Removed
+- **CUDA backend** (`libethash-cuda`) — `nvcc` requires MSVC on Windows, incompatible with the
+  MSYS2/GCC toolchain the miner is built with. **CPU backend** (`libethash-cpu`) — never
+  FDCXHash-adapted.
+- **Ethereum pool clients** `EthStratumClient` + `EthGetworkClient`, replaced by the Bitcoin
+  solo/stratum clients above.
+- **Reference/scaffolding:** the `fish-hash-miner/` OpenCL reference (unlicensed, study-only),
+  the KawPow fallback base `src/fdcx-miner-kawpow/`, and the `fdcxhash-cl-test/` KAT harness +
+  standalone `solo_miner.cpp` (their kernel/logic graduated into the miner).
+- **Prebuilt AMD binary kernels** (`kernels/bin/*.bin`, `kernels/isa/`, its `Makefile`/`README`/
+  `LICENSE`) + the CLMiner binary-kernel load path + the `BINKERN` option/`-DBIN_KERN` define +
+  the now-dead `noBinary`/`noExit` settings and `--cl-nobin`/`--cl-noexit` flags — all stale
+  Ethash that could shadow our `.cl`.
+- **D-Bus support** (`ETHDBUS`/`fdcxminer/DBusInt.h` + guards) — unused Linux telemetry.
+- **OpenSSL/TLS** dependency, and the Hunter **`ethash`** package (replaced by `src/fdcx-hash`).
+- **Eth-named CMake modules generalized:** `EthCompilerSettings.cmake`→`CompilerSettings.cmake`,
+  `EthCheckCXXFlags.cmake`→`CheckCXXFlags.cmake`, functions `eth_add_cxx_*`→`add_cxx_*`.
+- **Dev/CI cruft:** `.bumpversion.cfg` (auto-version tool; we version manually),
+  `scripts/testpools.bash` (Ethereum-pool tester carrying third-party donation wallets), and the
+  upstream `CODEOWNERS`.
+
+### Preserved
+- **GPL-3.0** license and **every upstream file's GPL header + authorship attribution** stay
+  verbatim (the fork stays GPL-3.0); fork provenance lives in `NOTICE.md`, and ethminer's
+  authorship + lineage are credited in `README.md`. Generic framework names are kept (`Farm`, `Miner`, `CLMiner`,
+  `EpochContext`, `WorkPackage`, `libdevcore`, `libhwmon`, `libpoolprotocols`).
+
+---
+
+## Upstream ethminer changelog (preserved)
+
+The version history below is upstream **ethminer**'s own changelog, kept verbatim for provenance.
+
+## [0.19.0] - 2020-08-03
+
+## [0.18.0] - 2019-07-23
+
+## [0.17.1] - 2019-02-28
+
+- Fixed [[#1843](https://github.com/ethereum-mining/ethminer/pull/1843)]:
+  Issue with using latest Nvidia drivers on Windows resolved.
+
+## 0.16.1rc0
+
+### Fixed
+
+- Display interval correction [#1606](https://github.com/ethereum-mining/ethminer/pull/1606)
+
+## 0.16.0rc0
+
+### Fixed
+
+- Eliminated duplicate solutions with stratum2 on difficulty changes.
+- Restored proper behavior of `-P` argument to identify workernames and emails
+
+### Added
+
+- Basic API authentication to protect exposure of API port to the internet [#1228](https://github.com/ethereum-mining/ethminer/pull/1228).
+- Add `ispaused` information into response of `miner_getstathr` API query [#1232](https://github.com/ethereum-mining/ethminer/pull/1232).
+- API responses return "ethminer-" as version prefix. [#1300](https://github.com/ethereum-mining/ethminer/pull/1300).
+- Stratum mode autodetection. No need to specify `stratum+tcp` or `stratum1+tcp` or `stratum2+tcp`
+- Connection failed due to login errors (wrong address or worker) are marked Unrecoverable and no longer used
+- Replaced OpenCL kernel with opensource jawawawa OpenCL kernel
+- Added support for jawawawa AMD binary kernels
+- AMD auto kernel selection. Try bin first, if not fall back to OpenCL.
+- API: New method `miner_setverbosity`. [#1382](https://github.com/ethereum-mining/ethminer/pull/1382).
+- Implemented fast job switch algorithm on AMD reducing switch time to 1-2 milliseconds.
+- Added localization support for output number formatting.
+- Changed the --verbosity option to allow individual enable/disable of logging features.
+- Improved hash rate measurement accuracy.
+
+### Removed
+
+- Command line argument `--stratum-email`: any information needed to authenticate on the pool **MUST BE** set using the `-P` argument
+
+## 0.15.0rc1
+
+### Fixed
+
+- Restore the ability to auto-config OpenCL work size [#1225](https://github.com/ethereum-mining/ethminer/pull/1225).
+- The API server totally broken fixed [#1227](https://github.com/ethereum-mining/ethminer/pull/1227).
+
+
+## 0.15.0rc0
+
+### Added
+
+- Add `--tstop` and `--tstart` option preventing GPU overheating [#1146](https://github.com/ethereum-mining/ethminer/pull/1146), [#1159](https://github.com/ethereum-mining/ethminer/pull/1159).
+- Added information about ordering CUDA devices in the README.md FAQ [#1162](https://github.com/ethereum-mining/ethminer/pull/1162).
+
+### Fixed
+
+- Reconnecting with mining pool improved [#1135](https://github.com/ethereum-mining/ethminer/pull/1135).
+- Stratum nicehash. Avoid recalculating target with every job [#1156](https://github.com/ethereum-mining/ethminer/pull/1156).
+- Drop duplicate stratum jobs (pool bug workaround) [#1161](https://github.com/ethereum-mining/ethminer/pull/1161).
+- CLI11 command line parsing support added [#1160](https://github.com/ethereum-mining/ethminer/pull/1160).
+- Farm mode (get_work): fixed loss of valid shares and increment in stales [#1215](https://github.com/ethereum-mining/ethminer/pull/1215).
+- Stratum implementation improvements [#1222](https://github.com/ethereum-mining/ethminer/pull/1222).
+- Build fixes & improvements [#1214](https://github.com/ethereum-mining/ethminer/pull/1214).
+
+### Removed
+
+- Disabled Debug configuration for Visual Studio [#69](https://github.com/ethereum-mining/ethminer/issues/69) [#1131](https://github.com/ethereum-mining/ethminer/pull/1131).
+
+
+[0.19.0]: https://github.com/ethereum-mining/ethminer/releases/tag/v0.19.0
+[0.18.0]: https://github.com/ethereum-mining/ethminer/releases/tag/v0.18.0
+[0.17.1]: https://github.com/ethereum-mining/ethminer/releases/tag/v0.17.1

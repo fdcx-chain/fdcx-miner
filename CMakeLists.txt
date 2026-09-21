@@ -2,14 +2,13 @@ cmake_minimum_required(VERSION 3.16)
 
 include(cmake/cable/bootstrap.cmake)
 
-include(CableBuildInfo)
 include(CableBuildType)
 include(CableToolchains)
 include(HunterGate)
 
 include(defaults/HunterCacheServers)
 
-cable_configure_toolchain(DEFAULT cxx11)
+cable_configure_toolchain(DEFAULT cxx14)
 
 set(HUNTER_CONFIGURATION_TYPES Release CACHE STRING "Build type of Hunter packages")
 set(HUNTER_JOBS_NUMBER 6 CACHE STRING "Number of parallel builds used by Hunter")
@@ -19,28 +18,18 @@ HunterGate(
     LOCAL
 )
 
+# cable_set_build_type() must be called before project().
+cable_set_build_type(DEFAULT Release CONFIGURATION_TYPES Release RelWithDebInfo)
+
 project(fdcxminer)
 set(PROJECT_VERSION 0.19.0)
 
-set(CMAKE_CXX_STANDARD 14)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-cable_set_build_type(DEFAULT Release CONFIGURATION_TYPES Release RelWithDebInfo)
-
-option(FDCX_OPENCL "Build with OpenCL mining" ON)
-option(ETHDBUS "Build with D-Bus support" OFF)
 option(APICORE "Build with API Server support" ON)
 option(DEVBUILD "Log developer metrics" OFF)
 option(USE_SYS_OPENCL "Build with system OpenCL" OFF)
 
 # propagates CMake configuration options to the compiler
 function(configureProject)
-    if (FDCX_OPENCL)
-        add_definitions(-DFDCX_OPENCL)
-    endif()
-    if (ETHDBUS)
-        add_definitions(-DETH_DBUS)
-    endif()
     if (APICORE)
         add_definitions(-DAPI_CORE)
     endif()
@@ -68,20 +57,20 @@ message("-----------------------------------------------------------------------
 message("-- CMake ${CMAKE_VERSION}")
 message("-- Build ${CMAKE_BUILD_TYPE} / ${CMAKE_SYSTEM_NAME}")
 message("----------------------------------------------------------------- components")
-message("-- FDCX_OPENCL         Build OpenCL components                      ${FDCX_OPENCL}")
-message("-- ETHDBUS          Build D-Bus components                       ${ETHDBUS}")
 message("-- APICORE          Build API Server components                  ${APICORE}")
 message("-- DEVBUILD         Build with dev logging                       ${DEVBUILD}")
 message("-- USE_SYS_OPENCL   Build with system OpenCL                     ${USE_SYS_OPENCL}")
 message("----------------------------------------------------------------------------")
 message("")
 
-include(EthCompilerSettings)
+include(CompilerSettings)
 if(UNIX AND NOT APPLE)
     set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static-libstdc++")
 endif()
 
-cable_add_buildinfo_library(PROJECT_NAME ${PROJECT_NAME})
+# Generate the build-info header (version + build environment).
+configure_file(fdcxminer/buildinfo.h.in ${CMAKE_BINARY_DIR}/gen/fdcxminer/buildinfo.h @ONLY)
+include_directories(${CMAKE_BINARY_DIR}/gen)
 
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../fdcx-hash ${CMAKE_CURRENT_BINARY_DIR}/fdcx-hash)
 
@@ -90,9 +79,7 @@ add_subdirectory(libcore)
 add_subdirectory(libhwmon)
 add_subdirectory(libpoolprotocols)
 
-if (FDCX_OPENCL)
-    add_subdirectory(libfdcxhash-cl)
-endif ()
+add_subdirectory(libfdcxhash-cl)
 if (APICORE)
     add_subdirectory(libapicore)
 endif()

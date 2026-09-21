@@ -19,9 +19,7 @@
 #include <cstdint>
 #include <libcore/Farm.h>
 
-#if FDCX_OPENCL
 #include <libfdcxhash-cl/CLMiner.h>
-#endif
 
 
 
@@ -257,7 +255,6 @@ bool Farm::start()
         for (auto it = m_DevicesCollection.begin(); it != m_DevicesCollection.end(); it++)
         {
             TelemetryAccountType minerTelemetry;
-#if FDCX_OPENCL
 
             if (it->second.subscriptionType == DeviceSubscriptionTypeEnum::OpenCL)
             {
@@ -265,7 +262,6 @@ bool Farm::start()
                 m_miners.push_back(std::shared_ptr<Miner>(
                     new CLMiner(m_miners.size(), m_CLSettings, it->second)));
             }
-#endif
             if (minerTelemetry.prefix.empty())
                 continue;
             m_telemetry.miners.push_back(minerTelemetry);

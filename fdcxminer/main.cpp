@@ -51,7 +51,7 @@ bool g_running = false;
 bool g_exitOnError = false;  // Whether or not fdcxminer should exit on mining threads errors
 
 condition_variable g_shouldstop;
-boost::asio::io_service g_io_service;  // The IO service itself
+boost::asio::io_context g_io_service;  // The IO service itself
 
 struct MiningChannel : public LogChannel
 {
@@ -71,11 +71,11 @@ public:
         Mining
     };
 
-    MinerCLI() : m_cliDisplayTimer(g_io_service), m_io_strand(g_io_service)
+    MinerCLI() : m_cliDisplayTimer(g_io_service), m_io_strand(boost::asio::make_strand(g_io_service))
     {
         // Initialize display timer as sleeper
         m_cliDisplayTimer.expires_from_now(boost::posix_time::pos_infin);
-        m_cliDisplayTimer.async_wait(m_io_strand.wrap(boost::bind(
+        m_cliDisplayTimer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
             &MinerCLI::cliDisplayInterval_elapsed, this, boost::asio::placeholders::error)));
 
         // Start io_service in it's own thread (named so its log lines - pool/network
@@ -107,7 +107,7 @@ public:
 
             // Resubmit timer
             m_cliDisplayTimer.expires_from_now(boost::posix_time::seconds(m_cliDisplayInterval));
-            m_cliDisplayTimer.async_wait(m_io_strand.wrap(boost::bind(
+            m_cliDisplayTimer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
                 &MinerCLI::cliDisplayInterval_elapsed, this, boost::asio::placeholders::error)));
         }
     }
@@ -177,7 +177,7 @@ public:
         {
             // Validate Ip address
             boost::system::error_code ec;
-            outaddr = boost::asio::ip::address::from_string(matches[1], ec).to_string();
+            outaddr = boost::asio::ip::make_address(matches[1], ec).to_string();
             if (ec)
                 throw std::invalid_argument("Invalid Ip Address");
 
@@ -1056,7 +1056,7 @@ private:
 
         // Initialize display timer as sleeper with proper interval
         m_cliDisplayTimer.expires_from_now(boost::posix_time::seconds(m_cliDisplayInterval));
-        m_cliDisplayTimer.async_wait(m_io_strand.wrap(boost::bind(
+        m_cliDisplayTimer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
             &MinerCLI::cliDisplayInterval_elapsed, this, boost::asio::placeholders::error)));
 
         // Stay in non-busy wait till signals arrive
@@ -1081,7 +1081,7 @@ private:
     // Global boost's io_service
     std::thread m_io_thread;                        // The IO service thread
     boost::asio::deadline_timer m_cliDisplayTimer;  // The timer which ticks display lines
-    boost::asio::io_service::strand m_io_strand;    // A strand to serialize posts in
+    boost::asio::strand<boost::asio::io_context::executor_type> m_io_strand;    // A strand to serialize posts in
                                                     // multithreaded environment
 
     // Physical Mining Devices descriptor

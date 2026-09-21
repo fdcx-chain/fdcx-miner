@@ -28,11 +28,13 @@ OpenCL miner. Development is tracked in git until the first tagged release.
 - **Low host-CPU mining:** the OpenCL loop waits on the kernel-completion event (self-tuning,
   via a high-resolution waitable timer on Windows) instead of a blocking busy-spin (~6% → ~0.2%
   CPU) at full hashrate.
-- **Build wiring:** vendored **cable 0.2.14 → 0.5.0**; bumped HunterGate's generated
-  `cmake_minimum_required` **3.0 → 3.10** (silences the CMake deprecation warning); the C++
-  standard is set once, at **C++14**, via the cable `cxx14` toolchain. Hunter still fetches
-  Boost/jsoncpp/CLI11; OpenCL comes from the system with `-DUSE_SYS_OPENCL=ON` (the standard
-  build) or from Hunter by default.
+- **Build: plain CMake against system libraries** (C++14). Boost (system/filesystem/thread +
+  Asio), jsoncpp and OpenCL are found on the system (`find_package` / `pkg-config`);
+  `src/fdcx-hash` builds from the tree.
+- **Boost.Asio modernized** to the current API — `io_service`→`io_context`, legacy
+  `io_service::strand`/`.wrap()`→`strand<>` + `bind_executor`/`post`, resolver `query`/`iterator`
+  →`resolve(host, service)`/`results_type`, `address::from_string`→`make_address`, dropped
+  `buffer_cast`. Builds on any **Boost ≥ 1.66**, including 1.9x (no upper bound).
 
 ### Added
 - **Bitcoin solo client** `FdcxSoloClient` (`libpoolprotocols/getblocktemplate/`):
@@ -43,6 +45,8 @@ OpenCL miner. Development is tracked in git until the first tagged release.
   the serialized 80-byte header; connect with `stratum+tcp://<FDCX addr>@<pool>:port`.
 - **Cooperative OpenCL kernel** (`search_coop`, 4 threads/hash) — ~22 MH/s on an RTX 4060 Ti.
   Shared solo/stratum helpers in `FdcxUtil.h`.
+- **Vendored CLI11** single header (`CLI/CLI.hpp`, MIT) — the command-line parser, no longer a
+  fetched dependency.
 
 ### Removed
 - **CUDA backend** (`libethash-cuda`) — `nvcc` requires MSVC on Windows, incompatible with the
@@ -59,11 +63,19 @@ OpenCL miner. Development is tracked in git until the first tagged release.
   Ethash that could shadow our `.cl`.
 - **D-Bus support** (`ETHDBUS`/`fdcxminer/DBusInt.h` + guards) — unused Linux telemetry.
 - **OpenSSL/TLS** dependency, and the Hunter **`ethash`** package (replaced by `src/fdcx-hash`).
-- **Eth-named CMake modules generalized:** `EthCompilerSettings.cmake`→`CompilerSettings.cmake`,
-  `EthCheckCXXFlags.cmake`→`CheckCXXFlags.cmake`, functions `eth_add_cxx_*`→`add_cxx_*`.
+- **`Eth`/`ETH_`-named identifiers de-branded:** cmake modules `EthCompilerSettings`/
+  `EthCheckCXXFlags` → `CompilerSettings`/`CheckCXXFlags` (`eth_add_cxx_*`→`add_cxx_*`); the dead
+  `BuildInfo.h.in` (`ETH_PROJECT_VERSION`/`ETH_BUILD_*`) dropped; `Guards.h` `__eth_l`→`__dev_l`.
+- **The bundled package manager** — Hunter + the cable CMake toolkit (`cmake/cable/`,
+  `cmake/Hunter/`, `HunterGate`, the from-source Boost build and its b2/GCC `project-config.jam`
+  patch) and cable's git-stamped build-info. The miner builds with plain CMake against system
+  libraries; the build-info header is a simple `configure_file` (version + build environment).
 - **Dev/CI cruft:** `.bumpversion.cfg` (auto-version tool; we version manually),
   `scripts/testpools.bash` (Ethereum-pool tester carrying third-party donation wallets), and the
   upstream `CODEOWNERS`.
+- **Stale/upstream docs & dev config:** the Ethereum-branded `docs/API_DOCUMENTATION.md`;
+  `README-ETHMINER.md` and `CHANGELOG-ETHMINER.md` (folded into `README.md` + this file); and the
+  unused `.clang-format`/`.clang-tidy`.
 
 ### Preserved
 - **GPL-3.0** license and **every upstream file's GPL header + authorship attribution** stay

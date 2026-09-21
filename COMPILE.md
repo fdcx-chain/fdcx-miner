@@ -11,28 +11,32 @@ not the MSYS2/GCC toolchain the miner is built with).
 | --- | --- | --- |
 | Compiler | GCC ≥ 11 or Clang ≥ 14 | MSYS2 mingw-w64 GCC |
 | Build tool | CMake ≥ 3.16 + Ninja/Make | CMake + Ninja |
-| OpenCL (link + headers) | `ocl-icd-opencl-dev` + `opencl-headers` | `mingw-w64-x86_64-opencl-icd` + `-opencl-headers` |
 | Runtime OpenCL | GPU driver's ICD | GPU driver (`System32\OpenCL.dll`) |
 
-The OpenCL link/header packages are needed **only for `-DUSE_SYS_OPENCL=ON`** (the recommended
-build). With the default `OFF`, Hunter builds the OpenCL loader + headers from source, so those
-system packages aren't required. Either way the GPU driver supplies the OpenCL **runtime**.
+The GPU driver provides the OpenCL **runtime**; the packages below supply the build-time
+libraries + headers.
 
 ## Dependencies
 
-Boost, jsoncpp and CLI11 are built from source by Hunter into `~/.hunter` on first configure.
-The standard build (`-DUSE_SYS_OPENCL=ON`) takes the OpenCL loader + headers from the system
-packages below; with the default `OFF`, Hunter would build OpenCL from source too. `src/fdcx-hash`
+All build dependencies come from the **system** — there is no bundled package manager. They are
+Boost (system, filesystem, thread + header-only Asio), jsoncpp, and OpenCL. **CLI11** is vendored
+as a single header (`CLI/CLI.hpp`), so there is nothing to install for it. `src/fdcx-hash`
 (FDCXHash, the PoW) is built from the tree.
+
+The networking uses the current Boost.Asio API (`io_context`, `make_address`,
+`resolve(host, service)`, strand `bind_executor`), so any **Boost ≥ 1.66** works — including
+the latest (1.9x).
 
 **Linux (Debian/Ubuntu):**
 ```bash
-sudo apt install build-essential cmake ninja-build ocl-icd-opencl-dev opencl-headers
+sudo apt install build-essential cmake ninja-build pkg-config \
+                 libboost-all-dev libjsoncpp-dev ocl-icd-opencl-dev opencl-headers
 ```
 
 **Windows — MSYS2 MINGW64 shell** (https://www.msys2.org):
 ```bash
 pacman -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja \
+                   mingw-w64-x86_64-pkgconf mingw-w64-x86_64-boost mingw-w64-x86_64-jsoncpp \
                    mingw-w64-x86_64-opencl-icd mingw-w64-x86_64-opencl-headers
 ```
 
@@ -42,7 +46,7 @@ Same commands on both platforms (run in the MINGW64 shell on Windows):
 
 ```bash
 cd src/fdcx-miner
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DUSE_SYS_OPENCL=ON -DAPICORE=OFF
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
@@ -53,28 +57,10 @@ for a portable Windows `.exe` (copy the `.exe` alongside its `.cl` kernel).
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `USE_SYS_OPENCL` | `OFF` | Link the OpenCL loader + headers from the system/driver instead of building the ICD from source. Recommended `ON`. |
 | `APICORE` | `ON` | Build the API / monitoring server. `OFF` for a lean miner. |
 | `DEVBUILD` | `OFF` | Extra developer-metric logging. |
 
-Recommended lean build: `-DUSE_SYS_OPENCL=ON -DAPICORE=OFF`
-
-### Build-env requirements (CMake 4 / GCC 16)
-
-Hunter and its pinned deps predate CMake 4 and GCC 16, so on a current MSYS2/Linux toolchain:
-
-- **CMake ≥ 4:** export `CMAKE_POLICY_VERSION_MINIMUM=3.5` for both the configure and build
-  commands, and add `-Wno-deprecated -Wno-dev` to silence the per-subproject warning flood.
-  Hunter is pinned to `v0.26.11` and Boost to `1.86.0` (top `CMakeLists.txt` +
-  `cmake/Hunter/config.cmake`); do not raise Boost past 1.86 — the networking uses asio APIs
-  (`io_service`, `address::from_string`, `buffer_cast`, resolver `query`) removed in Boost 1.87.
-
-- **GCC ≥ 16 Boost `duplicate initialization of gcc`:** handled automatically. Boost's
-  `bootstrap` writes a `project-config.jam` (`using gcc ;`) that clashes with Hunter's
-  `boost-user.jam`; `cmake/Hunter/config.cmake` patches Hunter's Boost schemes on every
-  configure to delete it after bootstrap, so it self-heals after any `~/.hunter` wipe. (If a
-  wipe happens mid-build, clear the stale Boost tree once with
-  `rm -rf ~/.hunter/_Base/*/*/*/Build/Boost` so it re-bootstraps.)
+Lean build: `-DAPICORE=OFF`.
 
 ## Run
 

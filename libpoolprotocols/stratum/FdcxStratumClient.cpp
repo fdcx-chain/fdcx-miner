@@ -24,7 +24,7 @@ FdcxStratumClient::FdcxStratumClient(int worktimeout, int responsetimeout)
   : PoolClient(),
     m_worktimeout(worktimeout),
     m_responsetimeout(responsetimeout),
-    m_io_strand(g_io_service),
+    m_io_strand(boost::asio::make_strand(g_io_service)),
     m_socket(g_io_service),
     m_resolver(g_io_service),
     m_txQueue(4),
@@ -65,15 +65,14 @@ void FdcxStratumClient::connect()
         m_conn->HostNameType() == dev::UriHostNameType::Basic)
     {
         m_resolver = boost::asio::ip::tcp::resolver(g_io_service);
-        boost::asio::ip::tcp::resolver::query q(m_conn->Host(), toString(m_conn->Port()));
-        m_resolver.async_resolve(
-            q, m_io_strand.wrap(boost::bind(&FdcxStratumClient::handle_resolve, this,
-                   boost::asio::placeholders::error, boost::asio::placeholders::iterator)));
+        m_resolver.async_resolve(m_conn->Host(), toString(m_conn->Port()),
+            boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxStratumClient::handle_resolve, this,
+                boost::asio::placeholders::error, boost::asio::placeholders::results)));
     }
     else
     {
         m_endpoints.push(boost::asio::ip::tcp::endpoint(
-            boost::asio::ip::address::from_string(m_conn->Host()), m_conn->Port()));
+            boost::asio::ip::make_address(m_conn->Host()), m_conn->Port()));
         begin_connect();
     }
 }
@@ -102,15 +101,13 @@ void FdcxStratumClient::disconnect()
         m_onDisconnected();
 }
 
-void FdcxStratumClient::handle_resolve(const boost::system::error_code& ec, tcp::resolver::iterator i)
+void FdcxStratumClient::handle_resolve(
+    const boost::system::error_code& ec, tcp::resolver::results_type results)
 {
     if (!ec)
     {
-        while (i != tcp::resolver::iterator())
-        {
-            m_endpoints.push(i->endpoint());
-            i++;
-        }
+        for (const auto& entry : results)
+            m_endpoints.push(entry.endpoint());
         m_resolver.cancel();
         begin_connect();
     }
@@ -127,7 +124,7 @@ void FdcxStratumClient::begin_connect()
     {
         m_endpoint = m_endpoints.front();
         m_socket.async_connect(
-            m_endpoint, m_io_strand.wrap(boost::bind(&FdcxStratumClient::handle_connect, this, _1)));
+            m_endpoint, boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxStratumClient::handle_connect, this, _1)));
     }
     else
     {
@@ -161,7 +158,7 @@ void FdcxStratumClient::handle_connect(const boost::system::error_code& ec)
 
         // Watchdog: drop the connection if no work arrives within the work timeout.
         m_workloop_timer.expires_from_now(boost::posix_time::milliseconds(m_workloop_interval));
-        m_workloop_timer.async_wait(m_io_strand.wrap(boost::bind(
+        m_workloop_timer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
             &FdcxStratumClient::workloop_timer_elapsed, this, boost::asio::placeholders::error)));
     }
     else
@@ -179,7 +176,7 @@ void FdcxStratumClient::handle_connect(const boost::system::error_code& ec)
 void FdcxStratumClient::recv()
 {
     async_read_until(m_socket, m_recvBuffer, "\n",
-        m_io_strand.wrap(boost::bind(&FdcxStratumClient::onRecv, this,
+        boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxStratumClient::onRecv, this,
             boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
 }
 
@@ -212,7 +209,7 @@ void FdcxStratumClient::send(const std::string& line)
     std::string* l = new std::string(line + "\n");
     m_txQueue.push(l);
     // Serialize all socket writes onto the io strand.
-    g_io_service.post(m_io_strand.wrap([this]() {
+    boost::asio::post(g_io_service, boost::asio::bind_executor(m_io_strand, [this]() {
         if (!m_connected.load(std::memory_order_relaxed))
             return;
         if (m_txPending.load(std::memory_order_relaxed))
@@ -227,7 +224,7 @@ void FdcxStratumClient::send(const std::string& line)
             cnote << " >> " << *next;
         delete next;
         async_write(m_socket, m_sendBuffer,
-            m_io_strand.wrap(boost::bind(&FdcxStratumClient::onSend, this,
+            boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxStratumClient::onSend, this,
                 boost::asio::placeholders::error)));
     }));
 }
@@ -255,7 +252,7 @@ void FdcxStratumClient::onSend(const boost::system::error_code& ec)
             cnote << " >> " << *next;
         delete next;
         async_write(m_socket, m_sendBuffer,
-            m_io_strand.wrap(boost::bind(&FdcxStratumClient::onSend, this,
+            boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxStratumClient::onSend, this,
                 boost::asio::placeholders::error)));
     }
 }
@@ -541,6 +538,6 @@ void FdcxStratumClient::workloop_timer_elapsed(const boost::system::error_code& 
     }
 
     m_workloop_timer.expires_from_now(boost::posix_time::milliseconds(m_workloop_interval));
-    m_workloop_timer.async_wait(m_io_strand.wrap(boost::bind(
+    m_workloop_timer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
         &FdcxStratumClient::workloop_timer_elapsed, this, boost::asio::placeholders::error)));
 }

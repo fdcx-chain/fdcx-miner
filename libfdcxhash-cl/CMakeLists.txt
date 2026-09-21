@@ -20,13 +20,7 @@ set(SOURCES
 	${CMAKE_CURRENT_BINARY_DIR}/fdcxhash_cl.h
 )
 
-if(USE_SYS_OPENCL)
-	# On macOS or using ROCm-OpenCL, use system OpenCL library.
-	find_package(OpenCL REQUIRED)
-else()
-	hunter_add_package(OpenCL)
-	find_package(OpenCL CONFIG REQUIRED)
-endif()
+find_package(OpenCL REQUIRED)
 
 include_directories(${CMAKE_CURRENT_BINARY_DIR})
 include_directories(..)

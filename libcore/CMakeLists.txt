@@ -7,6 +7,6 @@ set(SOURCES
 include_directories(BEFORE ..)
 
 add_library(core ${SOURCES})
-target_link_libraries(core PUBLIC devcore FDCXHash PRIVATE hwmon)
+target_link_libraries(core PUBLIC devcore FDCXHash ${JSONCPP_LIBRARIES} PRIVATE hwmon)
 
 target_link_libraries(core PRIVATE fdcxhash-cl)

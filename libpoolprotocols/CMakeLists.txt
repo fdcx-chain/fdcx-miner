@@ -9,7 +9,7 @@ set(SOURCES
 )
 
 add_library(poolprotocols ${SOURCES})
-target_link_libraries(poolprotocols PRIVATE devcore FDCXHash Boost::system jsoncpp_static)
+target_link_libraries(poolprotocols PRIVATE devcore FDCXHash Boost::system ${JSONCPP_LIBRARIES})
 target_include_directories(poolprotocols PRIVATE ..)
 
 # The Bitcoin stratum/GBT clients use jsoncpp's deprecated Json::Reader and Boost.Asio's

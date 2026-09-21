@@ -227,7 +227,7 @@ ApiServer::ApiServer(string address, int portnum, string password)
   : m_password(std::move(password)),
     m_address(address),
     m_acceptor(g_io_service),
-    m_io_strand(g_io_service)
+    m_io_strand(boost::asio::make_strand(g_io_service))
 {
     if (portnum < 0)
     {
@@ -247,7 +247,7 @@ void ApiServer::start()
     if (m_portnumber == 0)
         return;
 
-    tcp::endpoint endpoint(boost::asio::ip::address::from_string(m_address), m_portnumber);
+    tcp::endpoint endpoint(boost::asio::ip::make_address(m_address), m_portnumber);
 
     // Try to bind to port number
     // if exception occurs it may be due to the fact that
@@ -296,7 +296,7 @@ void ApiServer::begin_accept()
     auto session =
         std::make_shared<ApiConnection>(m_io_strand, ++lastSessionId, m_readonly, m_password);
     m_acceptor.async_accept(
-        session->socket(), m_io_strand.wrap(boost::bind(&ApiServer::handle_accept, this, session,
+        session->socket(), boost::asio::bind_executor(m_io_strand, boost::bind(&ApiServer::handle_accept, this, session,
                                boost::asio::placeholders::error)));
 }
 
@@ -352,7 +352,7 @@ void ApiConnection::disconnect()
 }
 
 ApiConnection::ApiConnection(
-    boost::asio::io_service::strand& _strand, int id, bool readonly, string password)
+    boost::asio::strand<boost::asio::io_context::executor_type>& _strand, int id, bool readonly, string password)
   : m_sessionId(id),
     m_socket(g_io_service),
     m_io_strand(_strand),
@@ -750,7 +750,7 @@ void ApiConnection::processRequest(Json::Value& jRequest, Json::Value& jResponse
 void ApiConnection::recvSocketData()
 {
     boost::asio::async_read(m_socket, m_recvBuffer, boost::asio::transfer_at_least(1),
-        m_io_strand.wrap(boost::bind(&ApiConnection::onRecvSocketDataCompleted, this,
+        boost::asio::bind_executor(m_io_strand, boost::bind(&ApiConnection::onRecvSocketDataCompleted, this,
             boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
 }
 
@@ -770,7 +770,7 @@ void ApiConnection::onRecvSocketDataCompleted(
     {
         // Extract received message and free the buffer
         std::string rx_message(
-            boost::asio::buffer_cast<const char*>(m_recvBuffer.data()), bytes_transferred);
+            static_cast<const char*>(m_recvBuffer.data().data()), bytes_transferred);
         m_recvBuffer.consume(bytes_transferred);
         m_message.append(rx_message);
 
@@ -948,7 +948,7 @@ void ApiConnection::sendSocketData(std::string const& _s, bool _disconnect)
     os << _s;
 
     async_write(m_socket, m_sendBuffer,
-        m_io_strand.wrap(boost::bind(&ApiConnection::onSendSocketDataCompleted, this,
+        boost::asio::bind_executor(m_io_strand, boost::bind(&ApiConnection::onSendSocketDataCompleted, this,
             boost::asio::placeholders::error, _disconnect)));
 }
 

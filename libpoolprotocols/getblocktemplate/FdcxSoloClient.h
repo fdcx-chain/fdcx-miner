@@ -22,7 +22,7 @@
 
 #include "../PoolClient.h"
 
-extern boost::asio::io_service g_io_service;
+extern boost::asio::io_context g_io_service;
 
 using namespace std;
 using namespace dev;
@@ -44,7 +44,7 @@ private:
     // async HTTP JSON-RPC transport
     void begin_connect();
     void handle_resolve(
-        const boost::system::error_code& ec, boost::asio::ip::tcp::resolver::iterator i);
+        const boost::system::error_code& ec, boost::asio::ip::tcp::resolver::results_type results);
     void handle_connect(const boost::system::error_code& ec);
     void handle_write(const boost::system::error_code& ec);
     void handle_read(const boost::system::error_code& ec, std::size_t bytes_transferred);
@@ -74,7 +74,7 @@ private:
     std::atomic<bool> m_txPending = {false};
     boost::lockfree::queue<std::string*> m_txQueue;
 
-    boost::asio::io_service::strand m_io_strand;
+    boost::asio::strand<boost::asio::io_context::executor_type> m_io_strand;
     boost::asio::ip::tcp::socket m_socket;
     boost::asio::ip::tcp::resolver m_resolver;
     std::queue<boost::asio::ip::basic_endpoint<boost::asio::ip::tcp>> m_endpoints;

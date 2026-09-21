@@ -1,57 +1,37 @@
 cmake_minimum_required(VERSION 3.16)
 
-include(cmake/cable/bootstrap.cmake)
-
-include(CableBuildType)
-include(CableToolchains)
-include(HunterGate)
-
-include(defaults/HunterCacheServers)
-
-cable_configure_toolchain(DEFAULT cxx14)
-
-set(HUNTER_CONFIGURATION_TYPES Release CACHE STRING "Build type of Hunter packages")
-set(HUNTER_JOBS_NUMBER 6 CACHE STRING "Number of parallel builds used by Hunter")
-HunterGate(
-    URL "https://github.com/cpp-pm/hunter/archive/v0.26.11.tar.gz"
-    SHA1 "68dfc720455021dd631bb758ff8656045344bc0d"
-    LOCAL
-)
-
-# cable_set_build_type() must be called before project().
-cable_set_build_type(DEFAULT Release CONFIGURATION_TYPES Release RelWithDebInfo)
-
-project(fdcxminer)
+project(fdcxminer CXX C)
 set(PROJECT_VERSION 0.19.0)
+
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+
+# Default to a Release build.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(APICORE "Build with API Server support" ON)
 option(DEVBUILD "Log developer metrics" OFF)
-option(USE_SYS_OPENCL "Build with system OpenCL" OFF)
 
-# propagates CMake configuration options to the compiler
-function(configureProject)
-    if (APICORE)
-        add_definitions(-DAPI_CORE)
-    endif()
-    if (DEVBUILD)
-        add_definitions(-DDEV_BUILD)
-    endif()
-    if (USE_SYS_OPENCL)
-        add_definitions(-DUSE_SYS_OPENCL)
-    endif()
-endfunction()
+if(APICORE)
+    add_definitions(-DAPI_CORE)
+endif()
+if(DEVBUILD)
+    add_definitions(-DDEV_BUILD)
+endif()
 
-hunter_add_package(Boost COMPONENTS system filesystem thread)
+# ---- dependencies: all from the system --------------------------------------
 find_package(Boost CONFIG REQUIRED COMPONENTS system filesystem thread)
 
-hunter_add_package(jsoncpp)
-find_package(jsoncpp CONFIG REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(JSONCPP REQUIRED jsoncpp)
 
-configureProject()
-
-if(APPLE)
-    set(USE_SYS_OPENCL ON)
-endif()
+# CLI11 is vendored as a single header (CLI/CLI.hpp); OpenCL comes from the system
+# (found in libfdcxhash-cl). FDCXHash (the PoW) is built from ../fdcx-hash.
 
 message("----------------------------------------------------------------------------")
 message("-- CMake ${CMAKE_VERSION}")
@@ -59,7 +39,6 @@ message("-- Build ${CMAKE_BUILD_TYPE} / ${CMAKE_SYSTEM_NAME}")
 message("----------------------------------------------------------------- components")
 message("-- APICORE          Build API Server components                  ${APICORE}")
 message("-- DEVBUILD         Build with dev logging                       ${DEVBUILD}")
-message("-- USE_SYS_OPENCL   Build with system OpenCL                     ${USE_SYS_OPENCL}")
 message("----------------------------------------------------------------------------")
 message("")
 
@@ -72,20 +51,21 @@ endif()
 configure_file(fdcxminer/buildinfo.h.in ${CMAKE_BINARY_DIR}/gen/fdcxminer/buildinfo.h @ONLY)
 include_directories(${CMAKE_BINARY_DIR}/gen)
 
+# jsoncpp headers available to all sources; libraries linked per target below.
+include_directories(${JSONCPP_INCLUDE_DIRS})
+link_directories(${JSONCPP_LIBRARY_DIRS})
+
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../fdcx-hash ${CMAKE_CURRENT_BINARY_DIR}/fdcx-hash)
 
 add_subdirectory(libdevcore)
 add_subdirectory(libcore)
 add_subdirectory(libhwmon)
 add_subdirectory(libpoolprotocols)
-
 add_subdirectory(libfdcxhash-cl)
-if (APICORE)
+if(APICORE)
     add_subdirectory(libapicore)
 endif()
-
 add_subdirectory(fdcxminer)
-
 
 if(WIN32)
     set(CPACK_GENERATOR ZIP)

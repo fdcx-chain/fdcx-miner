@@ -13,10 +13,7 @@ if(MSVC)
 	target_sources(${EXECUTABLE} PRIVATE fdcxminer.rc)
 endif()
 
-hunter_add_package(CLI11)
-find_package(CLI11 CONFIG REQUIRED)
-
-target_link_libraries(${EXECUTABLE} PRIVATE core poolprotocols devcore CLI11::CLI11 Boost::system Boost::thread)
+target_link_libraries(${EXECUTABLE} PRIVATE core poolprotocols devcore Boost::system Boost::thread)
 
 if(MINGW)
 	target_link_options(${EXECUTABLE} PRIVATE -Wl,--allow-multiple-definition)

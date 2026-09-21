@@ -27,7 +27,7 @@ FdcxSoloClient::FdcxSoloClient(
     m_worktimeout(worktimeout),
     m_coinbaseScript(std::move(coinbaseScript)),
     m_txQueue(4),
-    m_io_strand(g_io_service),
+    m_io_strand(boost::asio::make_strand(g_io_service)),
     m_socket(g_io_service),
     m_resolver(g_io_service),
     m_endpoints(),
@@ -77,15 +77,14 @@ void FdcxSoloClient::connect()
         m_conn->HostNameType() == dev::UriHostNameType::Basic)
     {
         m_resolver = boost::asio::ip::tcp::resolver(g_io_service);
-        boost::asio::ip::tcp::resolver::query q(m_conn->Host(), toString(m_conn->Port()));
-        m_resolver.async_resolve(
-            q, m_io_strand.wrap(boost::bind(&FdcxSoloClient::handle_resolve, this,
-                   boost::asio::placeholders::error, boost::asio::placeholders::iterator)));
+        m_resolver.async_resolve(m_conn->Host(), toString(m_conn->Port()),
+            boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxSoloClient::handle_resolve, this,
+                boost::asio::placeholders::error, boost::asio::placeholders::results)));
     }
     else
     {
         m_endpoints.push(boost::asio::ip::tcp::endpoint(
-            boost::asio::ip::address::from_string(m_conn->Host()), m_conn->Port()));
+            boost::asio::ip::make_address(m_conn->Host()), m_conn->Port()));
         requestTemplate();
     }
 }
@@ -109,15 +108,13 @@ void FdcxSoloClient::disconnect()
         m_onDisconnected();
 }
 
-void FdcxSoloClient::handle_resolve(const boost::system::error_code& ec, tcp::resolver::iterator i)
+void FdcxSoloClient::handle_resolve(
+    const boost::system::error_code& ec, tcp::resolver::results_type results)
 {
     if (!ec)
     {
-        while (i != tcp::resolver::iterator())
-        {
-            m_endpoints.push(i->endpoint());
-            i++;
-        }
+        for (const auto& entry : results)
+            m_endpoints.push(entry.endpoint());
         m_resolver.cancel();
         requestTemplate();
     }
@@ -134,7 +131,7 @@ void FdcxSoloClient::begin_connect()
     {
         m_endpoint = m_endpoints.front();
         m_socket.async_connect(
-            m_endpoint, m_io_strand.wrap(boost::bind(&FdcxSoloClient::handle_connect, this, _1)));
+            m_endpoint, boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxSoloClient::handle_connect, this, _1)));
     }
     else
     {
@@ -183,7 +180,7 @@ void FdcxSoloClient::handle_connect(const boost::system::error_code& ec)
                     delete line;
 
                     async_write(m_socket, m_request,
-                        m_io_strand.wrap(boost::bind(&FdcxSoloClient::handle_write, this,
+                        boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxSoloClient::handle_write, this,
                             boost::asio::placeholders::error)));
                     break;
                 }
@@ -212,7 +209,7 @@ void FdcxSoloClient::handle_write(const boost::system::error_code& ec)
     if (!ec)
     {
         async_read(m_socket, m_response, boost::asio::transfer_all(),
-            m_io_strand.wrap(boost::bind(&FdcxSoloClient::handle_read, this,
+            boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxSoloClient::handle_read, this,
                 boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
     }
     else
@@ -235,7 +232,7 @@ void FdcxSoloClient::handle_read(const boost::system::error_code& ec, std::size_
             m_socket.close();
 
         std::string rx_message(
-            boost::asio::buffer_cast<const char*>(m_response.data()), bytes_transferred);
+            static_cast<const char*>(m_response.data().data()), bytes_transferred);
         m_response.consume(bytes_transferred);
 
         if (!rx_message.size())
@@ -275,7 +272,7 @@ void FdcxSoloClient::handle_read(const boost::system::error_code& ec, std::size_
             cwarn << "Non-JSON reply from " << m_conn->Host() << ":" << toString(m_conn->Port())
                   << " - check gbt:// rpc user/password. Retrying in 5s.";
             m_poll_timer.expires_from_now(boost::posix_time::seconds(5));
-            m_poll_timer.async_wait(m_io_strand.wrap(boost::bind(
+            m_poll_timer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
                 &FdcxSoloClient::poll_timer_elapsed, this, boost::asio::placeholders::error)));
         }
 
@@ -318,7 +315,7 @@ void FdcxSoloClient::processResponse(Json::Value& jRes)
             buildWork(tmpl);
             m_poll_timer.expires_from_now(boost::posix_time::milliseconds(m_farmRecheckPeriod));
         }
-        m_poll_timer.async_wait(m_io_strand.wrap(
+        m_poll_timer.async_wait(boost::asio::bind_executor(m_io_strand, 
             boost::bind(&FdcxSoloClient::poll_timer_elapsed, this, boost::asio::placeholders::error)));
     }
     else if (id == "submitblock")

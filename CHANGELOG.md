@@ -34,7 +34,8 @@ OpenCL miner. Development is tracked in git until the first tagged release.
 - **Boost.Asio modernized** to the current API — `io_service`→`io_context`, legacy
   `io_service::strand`/`.wrap()`→`strand<>` + `bind_executor`/`post`, resolver `query`/`iterator`
   →`resolve(host, service)`/`results_type`, `address::from_string`→`make_address`, dropped
-  `buffer_cast`. Builds on any **Boost ≥ 1.66**, including 1.9x (no upper bound).
+  `buffer_cast`, and `deadline_timer`→`steady_timer` (std::chrono). Builds on any **Boost ≥ 1.66**,
+  including 1.9x (no upper bound).
 
 ### Added
 - **Bitcoin solo client** `FdcxSoloClient` (`libpoolprotocols/getblocktemplate/`):
@@ -62,6 +63,9 @@ OpenCL miner. Development is tracked in git until the first tagged release.
   the now-dead `noBinary`/`noExit` settings and `--cl-nobin`/`--cl-noexit` flags — all stale
   Ethash that could shadow our `.cl`.
 - **D-Bus support** (`ETHDBUS`/`fdcxminer/DBusInt.h` + guards) — unused Linux telemetry.
+- **Rig auto-reboot** — the `reboot.bat`/`reboot.sh` spawn hook (`Farm::reboot` / `spawn_file_in_bin_dir`)
+  and its `miner_reboot` API method; farm-management cruft we don't use. Dropped the **Boost.Process**
+  and **Boost.DLL** dependencies it pulled in.
 - **OpenSSL/TLS** dependency, and the Hunter **`ethash`** package (replaced by `src/fdcx-hash`).
 - **`Eth`/`ETH_`-named identifiers de-branded:** cmake modules `EthCompilerSettings`/
   `EthCheckCXXFlags` → `CompilerSettings`/`CheckCXXFlags` (`eth_add_cxx_*`→`add_cxx_*`); the dead

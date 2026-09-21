@@ -157,7 +157,7 @@ void FdcxStratumClient::handle_connect(const boost::system::error_code& ec)
             m_onConnected();
 
         // Watchdog: drop the connection if no work arrives within the work timeout.
-        m_workloop_timer.expires_from_now(boost::posix_time::milliseconds(m_workloop_interval));
+        m_workloop_timer.expires_after(std::chrono::milliseconds(m_workloop_interval));
         m_workloop_timer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
             &FdcxStratumClient::workloop_timer_elapsed, this, boost::asio::placeholders::error)));
     }
@@ -537,7 +537,7 @@ void FdcxStratumClient::workloop_timer_elapsed(const boost::system::error_code& 
         return;
     }
 
-    m_workloop_timer.expires_from_now(boost::posix_time::milliseconds(m_workloop_interval));
+    m_workloop_timer.expires_after(std::chrono::milliseconds(m_workloop_interval));
     m_workloop_timer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
         &FdcxStratumClient::workloop_timer_elapsed, this, boost::asio::placeholders::error)));
 }

@@ -5,18 +5,26 @@ include(CheckCXXFlags)
 # C++11 check and activation
 if ("${CMAKE_CXX_COMPILER_ID}" MATCHES "GNU")
 
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wno-unknown-pragmas -Wextra -Wno-error=parentheses -pedantic")
+	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -Wno-error=parentheses -pedantic")
 
     add_cxx_compiler_flag_if_supported(-ffunction-sections)
     add_cxx_compiler_flag_if_supported(-fdata-sections)
+    check_cxx_compiler_flag(-faligned-new have_faligned_new)
+    if(have_faligned_new)
+        add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-faligned-new>)   # C++-only: over-aligned new (the lock-free tx queue is cache-line aligned)
+    endif()
     add_cxx_linker_flag_if_supported(-Wl,--gc-sections)
 
 elseif ("${CMAKE_CXX_COMPILER_ID}" MATCHES "Clang")
 
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wno-unknown-pragmas -Wextra")
+	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra")
 
     add_cxx_compiler_flag_if_supported(-ffunction-sections)
     add_cxx_compiler_flag_if_supported(-fdata-sections)
+    check_cxx_compiler_flag(-faligned-new have_faligned_new)
+    if(have_faligned_new)
+        add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-faligned-new>)   # C++-only: over-aligned new (the lock-free tx queue is cache-line aligned)
+    endif()
     add_cxx_linker_flag_if_supported(-Wl,--gc-sections)
 
 	if ("${CMAKE_SYSTEM_NAME}" MATCHES "Linux")
@@ -33,10 +41,7 @@ elseif ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "MSVC")
 	# enable parallel compilation
 	# specify Exception Handling Model
 	# enable LTCG for faster builds
-	# disable unknown pragma warnings (C4068)
-	# disable conversion from 'size_t' to 'type', possible loss of data (C4267)
-	# disable C++ exception specification ignored except to indicate a function is not __declspec(nothrow) (C4290)
-	add_compile_options(/MP /EHsc /GL /wd4068 /wd4267 /wd4290)
+	add_compile_options(/MP /EHsc /GL)
 
 	# enable LTCG for faster builds
 	set(CMAKE_STATIC_LINKER_FLAGS "${CMAKE_STATIC_LINKER_FLAGS} /LTCG")

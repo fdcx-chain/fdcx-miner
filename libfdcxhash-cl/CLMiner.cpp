@@ -5,7 +5,6 @@
 
 #include <cstdint>
 #include <thread>
-#include <boost/dll.hpp>
 
 #include <libcore/Farm.h>
 

@@ -82,5 +82,5 @@ private:
     boost::asio::streambuf m_request;
     boost::asio::streambuf m_response;
 
-    boost::asio::deadline_timer m_poll_timer;
+    boost::asio::steady_timer m_poll_timer;
 };

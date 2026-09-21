@@ -17,6 +17,7 @@
 
 
 #include <cstdint>
+#include <chrono>
 #include <libcore/Farm.h>
 
 #include <libfdcxhash-cl/CLMiner.h>
@@ -145,7 +146,7 @@ Farm::Farm(std::map<std::string, DeviceDescriptor>& _DevicesCollection,
     // Start data collector timer
     // It should work for the whole lifetime of Farm
     // regardless it's mining state
-    m_collectTimer.expires_from_now(boost::posix_time::milliseconds(m_collectInterval));
+    m_collectTimer.expires_after(std::chrono::milliseconds(m_collectInterval));
     m_collectTimer.async_wait(
         boost::asio::bind_executor(m_io_strand, boost::bind(&Farm::collectData, this, boost::asio::placeholders::error)));
 
@@ -357,21 +358,6 @@ void Farm::restart()
 void Farm::restart_async()
 {
     boost::asio::post(g_io_service, boost::asio::bind_executor(m_io_strand, boost::bind(&Farm::restart, this)));
-}
-
-/**
- * @brief Spawn a reboot script (reboot.bat/reboot.sh)
- * @return false if no matching file was found
- */
-bool Farm::reboot(const std::vector<std::string>& args)
-{
-#if defined(_WIN32)
-    const char* filename = "reboot.bat";
-#else
-    const char* filename = "reboot.sh";
-#endif
-
-    return spawn_file_in_bin_dir(filename, args);
 }
 
 /**
@@ -621,45 +607,10 @@ void Farm::collectData(const boost::system::error_code& ec)
     }
 
     // Resubmit timer for another loop
-    m_collectTimer.expires_from_now(boost::posix_time::milliseconds(m_collectInterval));
+    m_collectTimer.expires_after(std::chrono::milliseconds(m_collectInterval));
     m_collectTimer.async_wait(
         boost::asio::bind_executor(m_io_strand, boost::bind(&Farm::collectData, this, boost::asio::placeholders::error)));
 }
-
-bool Farm::spawn_file_in_bin_dir(const char* filename, const std::vector<std::string>& args)
-{
-    std::string fn = boost::dll::program_location().parent_path().string() +
-                     "/" +  // boost::filesystem::path::preferred_separator
-                     filename;
-    try
-    {
-        if (!boost::filesystem::exists(fn))
-            return false;
-
-        /* anything in the file */
-        if (!boost::filesystem::file_size(fn))
-            return false;
-
-#if defined(__linux)
-        struct stat sb;
-        if (stat(fn.c_str(), &sb) != 0)
-            return false;
-        /* just check if any exec flag is set.
-           still execution can fail (not the uid, not in the group, selinux, ...)
-         */
-        if ((sb.st_mode & (S_IXUSR | S_IXGRP | S_IXOTH)) == 0)
-            return false;
-#endif
-        /* spawn it (no wait,...) - fire and forget! */
-        boost::process::spawn(fn, args);
-        return true;
-    }
-    catch (...)
-    {
-    }
-    return false;
-}
-
 
 }  // namespace fdcx
 }  // namespace dev

@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(fdcxminer CXX C)
-set(PROJECT_VERSION 0.19.0)
+project(fdcxminer VERSION 0.19.0 LANGUAGES CXX C)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 

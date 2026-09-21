@@ -107,5 +107,5 @@ private:
     boost::asio::streambuf m_recvBuffer;
     boost::asio::streambuf m_sendBuffer;
     boost::lockfree::queue<std::string*> m_txQueue;
-    boost::asio::deadline_timer m_workloop_timer;
+    boost::asio::steady_timer m_workloop_timer;
 };

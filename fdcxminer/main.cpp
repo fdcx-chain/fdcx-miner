@@ -18,6 +18,7 @@
 #include <CLI/CLI.hpp>
 
 #include <fdcxminer/buildinfo.h>
+#include <chrono>
 #include <condition_variable>
 
 #ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
@@ -74,7 +75,7 @@ public:
     MinerCLI() : m_cliDisplayTimer(g_io_service), m_io_strand(boost::asio::make_strand(g_io_service))
     {
         // Initialize display timer as sleeper
-        m_cliDisplayTimer.expires_from_now(boost::posix_time::pos_infin);
+        m_cliDisplayTimer.expires_at((std::chrono::steady_clock::time_point::max)());
         m_cliDisplayTimer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
             &MinerCLI::cliDisplayInterval_elapsed, this, boost::asio::placeholders::error)));
 
@@ -106,7 +107,7 @@ public:
             minelog << logLine;
 
             // Resubmit timer
-            m_cliDisplayTimer.expires_from_now(boost::posix_time::seconds(m_cliDisplayInterval));
+            m_cliDisplayTimer.expires_after(std::chrono::seconds(m_cliDisplayInterval));
             m_cliDisplayTimer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
                 &MinerCLI::cliDisplayInterval_elapsed, this, boost::asio::placeholders::error)));
         }
@@ -1055,7 +1056,7 @@ private:
         PoolManager::p().start();
 
         // Initialize display timer as sleeper with proper interval
-        m_cliDisplayTimer.expires_from_now(boost::posix_time::seconds(m_cliDisplayInterval));
+        m_cliDisplayTimer.expires_after(std::chrono::seconds(m_cliDisplayInterval));
         m_cliDisplayTimer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
             &MinerCLI::cliDisplayInterval_elapsed, this, boost::asio::placeholders::error)));
 
@@ -1080,7 +1081,7 @@ private:
 
     // Global boost's io_service
     std::thread m_io_thread;                        // The IO service thread
-    boost::asio::deadline_timer m_cliDisplayTimer;  // The timer which ticks display lines
+    boost::asio::steady_timer m_cliDisplayTimer;  // The timer which ticks display lines
     boost::asio::strand<boost::asio::io_context::executor_type> m_io_strand;    // A strand to serialize posts in
                                                     // multithreaded environment
 

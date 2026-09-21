@@ -271,7 +271,7 @@ void FdcxSoloClient::handle_read(const boost::system::error_code& ec, std::size_
             // poll rather than silently stalling with no work.
             cwarn << "Non-JSON reply from " << m_conn->Host() << ":" << toString(m_conn->Port())
                   << " - check gbt:// rpc user/password. Retrying in 5s.";
-            m_poll_timer.expires_from_now(boost::posix_time::seconds(5));
+            m_poll_timer.expires_after(std::chrono::seconds(5));
             m_poll_timer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
                 &FdcxSoloClient::poll_timer_elapsed, this, boost::asio::placeholders::error)));
         }
@@ -304,7 +304,7 @@ void FdcxSoloClient::processResponse(Json::Value& jRes)
             std::string reason = isError ? jRes["error"].get("message", "error").asString()
                                          : "empty result";
             cwarn << "getblocktemplate: " << reason << " (node syncing?) - retrying in 5s";
-            m_poll_timer.expires_from_now(boost::posix_time::seconds(5));
+            m_poll_timer.expires_after(std::chrono::seconds(5));
         }
         else
         {
@@ -313,7 +313,7 @@ void FdcxSoloClient::processResponse(Json::Value& jRes)
             m_current_tstamp = std::chrono::steady_clock::now();
             Json::Value tmpl = jRes["result"];
             buildWork(tmpl);
-            m_poll_timer.expires_from_now(boost::posix_time::milliseconds(m_farmRecheckPeriod));
+            m_poll_timer.expires_after(std::chrono::milliseconds(m_farmRecheckPeriod));
         }
         m_poll_timer.async_wait(boost::asio::bind_executor(m_io_strand, 
             boost::bind(&FdcxSoloClient::poll_timer_elapsed, this, boost::asio::placeholders::error)));

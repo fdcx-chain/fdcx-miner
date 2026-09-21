@@ -24,9 +24,7 @@
 
 #include <boost/asio.hpp>
 #include <boost/bind/bind.hpp>
-#include <boost/dll.hpp>
 #include <boost/filesystem.hpp>
-#include <boost/process.hpp>
 
 #include <json/json.h>
 
@@ -128,12 +126,6 @@ public:
      * @brief Returns whether or not the farm has been started
      */
     bool isMining() const { return m_isMining.load(std::memory_order_relaxed); }
-
-    /**
-     * @brief Spawn a reboot script (reboot.bat/reboot.sh)
-     * @return false if no matching file was found
-     */
-    bool reboot(const std::vector<std::string>& args);
 
     /**
      * @brief Get information on the progress of mining this work package.
@@ -254,12 +246,6 @@ private:
     // Collects data about hashing and hardware status
     void collectData(const boost::system::error_code& ec);
 
-    /**
-     * @brief Spawn a file - must be located in the directory of ethminer binary
-     * @return false if file was not found or it is not executeable
-     */
-    bool spawn_file_in_bin_dir(const char* filename, const std::vector<std::string>& args);
-
     mutable Mutex x_minerWork;
     std::vector<std::shared_ptr<Miner>> m_miners;  // Collection of miners
 
@@ -279,7 +265,7 @@ private:
     CPSettings m_CPSettings;  // CPU settings passed to CPU Miner instantiator
 
     boost::asio::strand<boost::asio::io_context::executor_type> m_io_strand;
-    boost::asio::deadline_timer m_collectTimer;
+    boost::asio::steady_timer m_collectTimer;
     static const int m_collectInterval = 5000;
 
     string m_pool_addresses;

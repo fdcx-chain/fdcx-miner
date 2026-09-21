@@ -86,9 +86,9 @@ private:
     WorkPackage m_currentWp;
 
     boost::asio::strand<boost::asio::io_context::executor_type> m_io_strand;
-    boost::asio::deadline_timer m_failovertimer;
-    boost::asio::deadline_timer m_submithrtimer;
-    boost::asio::deadline_timer m_reconnecttimer;
+    boost::asio::steady_timer m_failovertimer;
+    boost::asio::steady_timer m_submithrtimer;
+    boost::asio::steady_timer m_reconnecttimer;
 
     std::unique_ptr<PoolClient> p_client = nullptr;
 

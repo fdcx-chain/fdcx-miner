@@ -484,14 +484,6 @@ void ApiConnection::processRequest(Json::Value& jRequest, Json::Value& jResponse
         Farm::f().restart_async();
     }
 
-    else if (_method == "miner_reboot")
-    {
-        if (!checkApiWriteAccess(m_readonly, jResponse))
-            return;
-
-        jResponse["result"] = Farm::f().reboot({{"api_miner_reboot"}});
-    }
-
     else if (_method == "miner_getconnections")
     {
         // Returns a list of configured pools

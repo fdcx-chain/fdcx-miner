@@ -317,10 +317,6 @@ public:
         app.add_option("--cl-local-work", m_CLSettings.localWorkSize, "")
             ->check(CLI::IsMember({64, 128, 256}));
 
-        app.add_flag("--cl-nobin", m_CLSettings.noBinary, "");
-
-        app.add_flag("--cl-noexit", m_CLSettings.noExit, "");
-
 #endif
 
 

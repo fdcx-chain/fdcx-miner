@@ -107,8 +107,6 @@ struct CUSettings : public MinerSettings
 // Holds settings for OpenCL Miner
 struct CLSettings : public MinerSettings
 {
-    bool noBinary = false;
-    bool noExit = false;
     unsigned globalWorkSize = 0;
     unsigned globalWorkSizeMultiplier = 65536;
     unsigned localWorkSize = 128;

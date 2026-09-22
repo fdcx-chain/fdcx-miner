@@ -370,7 +370,7 @@ void FdcxStratumClient::processNotification(const std::string& method, Json::Val
     {
         // Version-rolling / mid-session extranonce changes are not yet supported;
         // ignoring is safe (we simply do not roll version bits / keep enonce1).
-        // TODO(fdcx): support mining.set_extranonce + version rolling. (MINER-PORT.md step 8)
+        // TODO(fdcx): support mining.set_extranonce + version rolling.
     }
     // client.show_message / mining.ping etc. are ignored.
 }

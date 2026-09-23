@@ -25,9 +25,17 @@ OpenCL miner. Development is tracked in git until the first tagged release.
   `dev::eth`→`dev::fdcx`; `Eth*` colour macros→`Fdcx*`; `"ethash"` algo strings→`"fdcxhash"`.
 - **OpenCL is the only backend, unconditionally** — removed the `FDCX_OPENCL` build option and
   its 18 source guards; the miner always builds the OpenCL path.
-- **Low host-CPU mining:** the OpenCL loop waits on the kernel-completion event (self-tuning,
-  via a high-resolution waitable timer on Windows) instead of a blocking busy-spin (~6% → ~0.2%
-  CPU) at full hashrate.
+- **GPU pacing = back-to-back launches (default).** The OpenCL search loop enqueues each kernel
+  immediately after a blocking read of the previous results (the in-order queue is the sync
+  point), so the GPU is never idle. This is required on Blackwell / headless (RTX 50-series):
+  idle gaps between launches make the driver downclock and expose an OpenCL event-status spin
+  that never signals `CL_COMPLETE` on sm_120. The previous adaptive inter-launch sleep also
+  ratcheted itself upward (it measured wall-clock time that included its own sleep). Back-to-back
+  costs ~1 CPU core. Optional **`-DLOWCPU=ON`** restores low-CPU pacing by sleeping ~90% of each
+  kernel's *true* GPU time (from `CL_QUEUE_PROFILING` timestamps, not wall-clock, so no ratchet):
+  measured ~0.6% CPU at full hashrate on an RTX 4060 Ti, but ~46% hashrate loss on a headless
+  RTX 5060 Ti — so Blackwell/headless stays on the default. Removed the old `cl::Event`
+  status-spin and the Win32 high-resolution-timer sleep helper from the default path.
 - **Build: plain CMake against system libraries** (C++14). Boost (system/filesystem/thread +
   Asio), jsoncpp and OpenCL are found on the system (`find_package` / `pkg-config`);
   `src/fdcx-hash` builds from the tree.
@@ -80,6 +88,18 @@ OpenCL miner. Development is tracked in git until the first tagged release.
 - **Stale/upstream docs & dev config:** the Ethereum-branded `docs/API_DOCUMENTATION.md`;
   `README-ETHMINER.md` and `CHANGELOG-ETHMINER.md` (folded into `README.md` + this file); and the
   unused `.clang-format`/`.clang-tidy`.
+
+### Fixed
+- **Blackwell (RTX 50-series / sm_120) — miner was unusable.** On an RTX 5060 Ti the kernel and
+  DAG built fine but the search hung after a launch or two (0 h, GPU idle, Ctrl-C spun at 100%
+  CPU and never exited). Root cause was the inter-launch pacing leaving the GPU idle (see the
+  pacing entry above); the back-to-back rewrite gives a steady **34.5 MH/s** and clean Ctrl-C.
+- **Static Windows build.** `-DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"`
+  now produces a self-contained `.exe` (no `libgcc_s_seh-1.dll` / `libstdc++-6.dll` /
+  `libwinpthread-1.dll` needed on machines without MSYS2; only the driver's `OpenCL.dll`). Fixed a
+  static-link ordering error: `apicore` now declares its Winsock libraries (`mswsock`, `ws2_32`),
+  which the Boost.Asio IOCP acceptor needs, so `APICORE=ON` links under `-static`. See
+  `COMPILE.md` → "Portable Windows build".
 
 ### Preserved
 - **GPL-3.0** license and **every upstream file's GPL header + authorship attribution** stay

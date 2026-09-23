@@ -19,19 +19,22 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-// MinGW's std::this_thread::sleep_for rounds to the ~15.6 ms system tick, which would
-// overshoot our ~12 ms kernel and idle the GPU. Sleep with a high-resolution waitable
-// timer instead (sub-ms, independent of the tick). timeBeginPeriod(1) still helps the
-// fallback path. Both from the Win32 API / winmm.
-extern "C" unsigned __stdcall timeBeginPeriod(unsigned);
-extern "C" unsigned __stdcall timeEndPeriod(unsigned);
+#endif
+
+#ifdef FDCX_LOWCPU_PACING
+// Low-CPU pacing: sleep most of the (true, GPU-profiled) kernel time before the blocking
+// read, so the driver's busy-wait window is short. Windows needs a high-resolution timer
+// because std::this_thread::sleep_for rounds to the ~15.6 ms system tick.
+#if defined(_WIN32)
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
 #endif
-static void fdcx_precise_sleep_ms(double ms)
+#endif
+static void fdcx_sleep_ms(double ms)
 {
     if (ms <= 0.0)
         return;
+#if defined(_WIN32)
     static HANDLE s_timer = CreateWaitableTimerExW(
         nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
     if (s_timer)
@@ -44,9 +47,10 @@ static void fdcx_precise_sleep_ms(double ms)
             return;
         }
     }
+#endif
     std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(ms));
 }
-#endif
+#endif  // FDCX_LOWCPU_PACING
 
 using namespace dev;
 using namespace fdcx;
@@ -308,56 +312,49 @@ void CLMiner::workLoop()
     // The work package currently processed by GPU.
     WorkPackage current;
 
-    // Between launches we wait on the previous kernel's completion event instead of
-    // letting a blocking read busy-spin (NVIDIA's OpenCL driver polls, burning a full
-    // CPU core, ~6%). We sleep for most of the expected kernel time then poll the tail,
-    // so the host idles while the GPU works and no GPU time is wasted.
+    // Pacing (default, LOWCPU=OFF): launches run back-to-back — each iteration does a
+    // blocking read of the previous kernel's results (the in-order queue is the sync
+    // point) then immediately enqueues the next kernel, so the GPU is never idle. No
+    // sleep: idle gaps make the driver downclock (severe on headless WDDM / Blackwell),
+    // and a wall-clock-derived sleep ratchets itself upward. Costs ~1 CPU core.
+    //
+    // LOWCPU=ON: sleep ~90% of the previous kernel's TRUE GPU time (from event profiling,
+    // not wall-clock — no ratchet) before the blocking read, so the driver busy-waits only
+    // briefly. ~6% CPU; wakes just before the kernel ends so the GPU barely idles.
+#ifdef FDCX_LOWCPU_PACING
     cl::Event searchEvent;
     bool havePending = false;
-    std::chrono::steady_clock::time_point launchTime;
     double lastKernelMs = 0.0;
-
-    auto waitForSearch = [&]() {
-        if (!havePending)
-            return;
-        if (lastKernelMs > 2.0)
-        {
-            double elapsed = std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - launchTime).count();
-            double remain = lastKernelMs - elapsed - 0.4;  // leave a hair for the poll tail
-#if defined(_WIN32)
-            fdcx_precise_sleep_ms(remain);
-#else
-            if (remain > 0.0)
-                std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(remain));
 #endif
-        }
-        while (searchEvent.getInfo<CL_EVENT_COMMAND_EXECUTION_STATUS>() > CL_COMPLETE)
-            std::this_thread::yield();
-        double dur = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - launchTime).count();
-        // Smooth so a one-off stall doesn't distort pacing.
-        lastKernelMs = lastKernelMs > 0.0 ? (lastKernelMs * 0.8 + dur * 0.2) : dur;
-        havePending = false;
-    };
 
     if (!initDevice())
     return;
-
-#if defined(_WIN32)
-    timeBeginPeriod(1);
-#endif
 
     try
     {
         while (!shouldStop())
         {
             // Read results from the previous kernel run: out[0]=count, out[1..15]=nonces.
+            // The blocking read waits for that kernel to finish (in-order queue).
             uint32_t results[16] = {0};
             if (m_queue.size())
             {
-                waitForSearch();
+#ifdef FDCX_LOWCPU_PACING
+                // Idle most of the expected kernel time; the blocking read waits the rest.
+                if (havePending && lastKernelMs > 0.2)
+                    fdcx_sleep_ms(lastKernelMs * 0.9);
+#endif
                 m_queue[0].enqueueReadBuffer(m_searchBuffer[0], CL_TRUE, 0, 64, results);
+#ifdef FDCX_LOWCPU_PACING
+                if (havePending)
+                {
+                    // True GPU execution time of the launch we just waited on (ns -> ms).
+                    cl_ulong t0 = searchEvent.getProfilingInfo<CL_PROFILING_COMMAND_START>();
+                    cl_ulong t1 = searchEvent.getProfilingInfo<CL_PROFILING_COMMAND_END>();
+                    lastKernelMs = (double)(t1 - t0) / 1.0e6;
+                    havePending = false;
+                }
+#endif
                 if (results[0])
                     m_queue[0].enqueueWriteBuffer(
                         m_searchBuffer[0], CL_FALSE, 0, sizeof(uint32_t), &zero);
@@ -385,9 +382,9 @@ void CLMiner::workLoop()
                     if (!initEpoch())
                         break;  // This will simply exit the thread
 
-                    // The queue (and any pending search event) was torn down and rebuilt.
-                    havePending = false;
-
+#ifdef FDCX_LOWCPU_PACING
+                    havePending = false;  // queue rebuilt: no launch in flight
+#endif
                     m_abortqueue.push_back(cl::CommandQueue(m_context[0], m_device));
                 }
 
@@ -415,10 +412,14 @@ void CLMiner::workLoop()
 
             // Run the kernel (arg 0 = start nonce; header/dag/results are persistent args).
             m_searchKernel.setArg(0, (uint32_t)startNonce);
-            launchTime = std::chrono::steady_clock::now();
+#ifdef FDCX_LOWCPU_PACING
             m_queue[0].enqueueNDRangeKernel(m_searchKernel, cl::NullRange,
                 m_settings.globalWorkSize, m_settings.localWorkSize, nullptr, &searchEvent);
             havePending = true;
+#else
+            m_queue[0].enqueueNDRangeKernel(m_searchKernel, cl::NullRange,
+                m_settings.globalWorkSize, m_settings.localWorkSize);
+#endif
 
             // Report candidate nonces from the previous run; the host re-verifies in Farm::eval.
             uint32_t count = results[0];
@@ -453,14 +454,8 @@ void CLMiner::workLoop()
     {
         string _what = ethCLErrorHelper("OpenCL Error", _e);
         clear_buffer();
-#if defined(_WIN32)
-        timeEndPeriod(1);
-#endif
         throw std::runtime_error(_what);
     }
-#if defined(_WIN32)
-    timeEndPeriod(1);
-#endif
 }
 
 void CLMiner::kick_miner()
@@ -763,7 +758,12 @@ bool CLMiner::initEpoch_internal()
         m_context.clear();
         m_context.push_back(cl::Context(vector<cl::Device>(&m_device, &m_device + 1)));
         m_queue.clear();
+#ifdef FDCX_LOWCPU_PACING
+        // Profiling lets us read each kernel's true GPU time to pace the pre-read sleep.
+        m_queue.push_back(cl::CommandQueue(m_context[0], m_device, CL_QUEUE_PROFILING_ENABLE));
+#else
         m_queue.push_back(cl::CommandQueue(m_context[0], m_device));
+#endif
 
 
         m_dagItems = m_epochContext.dagNumItems;

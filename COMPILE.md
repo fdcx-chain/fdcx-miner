@@ -50,8 +50,24 @@ cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-The binary is `build/fdcxminer/fdcxminer` (`.exe` on Windows). Add `-static` to the C++ flags
-for a portable Windows `.exe` (copy the `.exe` alongside its `.cl` kernel).
+The binary is `build/fdcxminer/fdcxminer` (`.exe` on Windows).
+
+### Portable Windows build (no missing-DLL errors)
+
+A default MinGW build links the runtime dynamically, so the `.exe` needs
+`libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll` (and any dynamic
+Boost/jsoncpp) present on the target — a machine without MSYS2 fails with
+"libgcc_s_seh-1.dll was not found". Statically link the runtime so the `.exe` is
+self-contained and shippable:
+
+```bash
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"
+cmake --build build
+```
+
+Then only `OpenCL.dll` is needed at runtime, and that ships with the GPU driver
+(`System32\OpenCL.dll`). Copy the `.exe` alongside its `.cl` kernel.
 
 ### Build options (CMake `-D…`)
 
@@ -59,8 +75,9 @@ for a portable Windows `.exe` (copy the `.exe` alongside its `.cl` kernel).
 | --- | --- | --- |
 | `APICORE` | `ON` | Build the API / monitoring server. `OFF` for a lean miner. |
 | `DEVBUILD` | `OFF` | Extra developer-metric logging. |
+| `LOWCPU` | `OFF` | GPU pacing. `OFF` = launches run back-to-back (GPU never idles → max/steady hashrate, ~1 full CPU core). `ON` = sleep between launches to the true profiled kernel time (~6% CPU) — lower CPU, but leaves tiny idle gaps that *may* cost a little hashrate or downclock on some setups (esp. headless). |
 
-Lean build: `-DAPICORE=OFF`.
+Lean build: `-DAPICORE=OFF`. Low-CPU build: `-DLOWCPU=ON` (experiment on your GPU — compare hashrate vs the default).
 
 ## Run
 

@@ -40,6 +40,10 @@ fdcxminer -P gbt://user:pass@127.0.0.1:13328 --wallet <FDCX address>
 
 # Pool: mine via a stratum pool
 fdcxminer -P stratum+tcp://<FDCX address>@<pool host>:13330
+
+# Pool with a worker name (optional .worker suffix labels the rig; payout still
+# goes to <FDCX address>). Use the same address on every rig to pool earnings:
+fdcxminer -P stratum+tcp://<FDCX address>.<worker>@<pool host>:13330
 ```
 
 ## Build

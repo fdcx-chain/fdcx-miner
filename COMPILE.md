@@ -30,7 +30,8 @@ the latest (1.9x).
 **Linux (Debian/Ubuntu):**
 ```bash
 sudo apt install build-essential cmake ninja-build pkg-config \
-                 libboost-all-dev libjsoncpp-dev ocl-icd-opencl-dev opencl-headers
+                 libboost-dev libboost-system-dev libboost-filesystem-dev libboost-thread-dev \
+                 libjsoncpp-dev ocl-icd-opencl-dev opencl-headers
 ```
 
 **Windows — MSYS2 MINGW64 shell** (https://www.msys2.org):

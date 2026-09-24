@@ -377,7 +377,7 @@ void FdcxStratumClient::processNotification(const std::string& method, Json::Val
         // Free-text notice from the pool (block-solve broadcasts, and the FDCX
         // live earnings estimate when the pool has "sendestimate" on). Print it.
         if (jParams.isArray() && jParams.size() >= 1 && jParams[0u].isString())
-            cnote << "Pool: " << jParams[0u].asString();
+            cnote << FdcxYellow << "<pool> " << jParams[0u].asString() << FdcxReset;
     }
     // mining.ping etc. are ignored.
 }

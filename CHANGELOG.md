@@ -91,8 +91,8 @@ OpenCL miner. Development is tracked in git until the first tagged release.
 
 ### Added (later)
 - **Displays pool `client.show_message` notices** in the console (`FdcxStratumClient` previously
-  ignored them) — block-solve broadcasts and the pool's opt-in live earnings estimate ("You: … est ~X
-  FDCX per block found") now print as `Pool: <text>`.
+  ignored them) — block-solve broadcasts and the pool's opt-in live earnings estimate ("you: … est ~X
+  FDCX/block | paid after 100 confs") now print in light yellow as `<pool> <text>`.
 
 ### Fixed
 - **Blackwell (RTX 50-series / sm_120) — miner was unusable.** On an RTX 5060 Ti the kernel and

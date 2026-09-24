@@ -372,7 +372,14 @@ void FdcxStratumClient::processNotification(const std::string& method, Json::Val
         // ignoring is safe (we simply do not roll version bits / keep enonce1).
         // TODO(fdcx): support mining.set_extranonce + version rolling.
     }
-    // client.show_message / mining.ping etc. are ignored.
+    else if (method == "client.show_message")
+    {
+        // Free-text notice from the pool (block-solve broadcasts, and the FDCX
+        // live earnings estimate when the pool has "sendestimate" on). Print it.
+        if (jParams.isArray() && jParams.size() >= 1 && jParams[0u].isString())
+            cnote << "Pool: " << jParams[0u].asString();
+    }
+    // mining.ping etc. are ignored.
 }
 
 void FdcxStratumClient::handleSubscribeResult(Json::Value& jResult)

@@ -105,6 +105,9 @@ OpenCL miner. Development is tracked in git until the first tagged release.
   static-link ordering error: `apicore` now declares its Winsock libraries (`mswsock`, `ws2_32`),
   which the Boost.Asio IOCP acceptor needs, so `APICORE=ON` links under `-static`. See
   `COMPILE.md` → "Portable Windows build".
+- **Solo mining, blocks 1-16.** The getblocktemplate client writes the coinbase height as the node
+  does (`OP_1`…`OP_16` for heights 1-16); the plain number push made those blocks `bad-cb-height`
+  now that BIP34 is active from block 1.
 
 ### Preserved
 - **GPL-3.0** license and **every upstream file's GPL header + authorship attribution** stay

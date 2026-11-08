@@ -176,14 +176,22 @@ inline void putVarint(std::vector<uint8_t>& v, uint64_t x)
     else { v.push_back(0xff); for (int i = 0; i < 8; i++) v.push_back((x >> (8 * i)) & 0xff); }
 }
 
-// BIP34 block height as a minimal little-endian CScriptNum.
-inline std::vector<uint8_t> encodeScriptNum(int64_t h)
+// BIP34 block height push for the coinbase scriptSig, exactly as the node writes it
+// (CScript() << height): OP_0 for 0, OP_1..OP_16 for 1-16, else length + minimal
+// little-endian CScriptNum. BIP34 is active from block 1 on every FDCX network.
+inline std::vector<uint8_t> encodeBip34Height(int64_t h)
 {
+    if (h == 0)
+        return {0x00};
+    if (h >= 1 && h <= 16)
+        return {(uint8_t)(0x50 + h)};
+
     std::vector<uint8_t> r;
     uint64_t a = (uint64_t)h;
     while (a) { r.push_back(a & 0xff); a >>= 8; }
-    if (!r.empty() && (r.back() & 0x80))
+    if (r.back() & 0x80)
         r.push_back(0x00);
+    r.insert(r.begin(), (uint8_t)r.size());
     return r;
 }
 

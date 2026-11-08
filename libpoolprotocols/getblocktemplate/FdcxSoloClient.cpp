@@ -382,8 +382,7 @@ void FdcxSoloClient::buildWork(Json::Value& tmpl)
         cb.push_back(0);
     putU32LE(cb, 0xffffffff);
     std::vector<uint8_t> ss;
-    auto hb = encodeScriptNum(height);
-    ss.push_back((uint8_t)hb.size());
+    auto hb = encodeBip34Height(height);
     ss.insert(ss.end(), hb.begin(), hb.end());
     ss.push_back(0x04);
     putU32LE(ss, m_extranonce);

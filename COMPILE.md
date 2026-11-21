@@ -20,8 +20,10 @@ libraries + headers.
 
 All build dependencies come from the **system** — there is no bundled package manager. They are
 Boost (system, filesystem, thread + header-only Asio), jsoncpp, and OpenCL. **CLI11** is vendored
-as a single header (`CLI/CLI.hpp`), so there is nothing to install for it. `src/fdcx-hash`
-(FDCXHash, the PoW) is built from the tree.
+as a single header (`CLI/CLI.hpp`), so there is nothing to install for it. FDCXHash (the PoW)
+is the `fdcx-hash` submodule, built from the tree: clone with
+`git clone --recursive https://github.com/fdcx-chain/fdcx-miner.git`, or run `git submodule update --init`
+in an existing clone.
 
 The networking uses the current Boost.Asio API (`io_context`, `make_address`,
 `resolve(host, service)`, strand `bind_executor`), so any **Boost ≥ 1.66** works — including

@@ -11,8 +11,8 @@ ASIC-resistant PoW) and pointed at a Bitcoin-style chain, then trimmed to a sing
 OpenCL miner. Development is tracked in git until the first tagged release.
 
 ### Changed
-- **PoW: Ethash → FDCXHash.** Host hashing/verify now links the node's `src/fdcx-hash` (single
-  source of truth, no vendored copy); `EpochContext` holds our light cache. The OpenCL kernel
+- **PoW: Ethash → FDCXHash.** Host hashing/verify now links FDCXHash from the `fdcx-hash`
+  submodule, the same code as the node (single source of truth, no vendored copy); `EpochContext` holds our light cache. The OpenCL kernel
   (`libfdcxhash-cl/kernels/cl/fdcxhash.cl`) was rewritten to FDCXHash — BLAKE3 + the FishHash
   mix + on-GPU DAG generation — and is GPU-vs-CPU **bit-exact** (KAT). Our seed is fixed, so the
   ~4.83 GB DAG is built **once at startup** (no Ethash epochs).
@@ -38,7 +38,7 @@ OpenCL miner. Development is tracked in git until the first tagged release.
   status-spin and the Win32 high-resolution-timer sleep helper from the default path.
 - **Build: plain CMake against system libraries** (C++14). Boost (system/filesystem/thread +
   Asio), jsoncpp and OpenCL are found on the system (`find_package` / `pkg-config`);
-  `src/fdcx-hash` builds from the tree.
+  the `fdcx-hash` submodule builds from the tree.
 - **Boost.Asio modernized** to the current API — `io_service`→`io_context`, legacy
   `io_service::strand`/`.wrap()`→`strand<>` + `bind_executor`/`post`, resolver `query`/`iterator`
   →`resolve(host, service)`/`results_type`, `address::from_string`→`make_address`, dropped
@@ -74,7 +74,7 @@ OpenCL miner. Development is tracked in git until the first tagged release.
 - **Rig auto-reboot** — the `reboot.bat`/`reboot.sh` spawn hook (`Farm::reboot` / `spawn_file_in_bin_dir`)
   and its `miner_reboot` API method; farm-management cruft we don't use. Dropped the **Boost.Process**
   and **Boost.DLL** dependencies it pulled in.
-- **OpenSSL/TLS** dependency, and the Hunter **`ethash`** package (replaced by `src/fdcx-hash`).
+- **OpenSSL/TLS** dependency, and the Hunter **`ethash`** package (replaced by `fdcx-hash`).
 - **`Eth`/`ETH_`-named identifiers de-branded:** cmake modules `EthCompilerSettings`/
   `EthCheckCXXFlags` → `CompilerSettings`/`CheckCXXFlags` (`eth_add_cxx_*`→`add_cxx_*`); the dead
   `BuildInfo.h.in` (`ETH_PROJECT_VERSION`/`ETH_BUILD_*`) dropped; `Guards.h` `__eth_l`→`__dev_l`.

@@ -34,7 +34,7 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(JSONCPP REQUIRED jsoncpp)
 
 # CLI11 is vendored as a single header (CLI/CLI.hpp); OpenCL comes from the system
-# (found in libfdcxhash-cl). FDCXHash (the PoW) is built from ../fdcx-hash.
+# (found in libfdcxhash-cl). FDCXHash (the PoW) is built from the fdcx-hash submodule.
 
 message("----------------------------------------------------------------------------")
 message("-- CMake ${CMAKE_VERSION}")
@@ -58,7 +58,10 @@ include_directories(${CMAKE_BINARY_DIR}/gen)
 include_directories(${JSONCPP_INCLUDE_DIRS})
 link_directories(${JSONCPP_LIBRARY_DIRS})
 
-add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../fdcx-hash ${CMAKE_CURRENT_BINARY_DIR}/fdcx-hash)
+if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/fdcx-hash/CMakeLists.txt)
+    message(FATAL_ERROR "fdcx-hash submodule is missing: run git submodule update --init")
+endif()
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/fdcx-hash ${CMAKE_CURRENT_BINARY_DIR}/fdcx-hash)
 
 add_subdirectory(libdevcore)
 add_subdirectory(libcore)

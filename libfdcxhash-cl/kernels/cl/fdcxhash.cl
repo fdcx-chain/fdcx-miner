@@ -5,11 +5,11 @@
     Correctness-first port: 1 work-item = 1 hash (search) / 1 dataset item (DAG gen).
     No cooperative-thread optimization yet - that comes after KAT passes.
 
-    Ground truth: src/fdcx-hash (FDCXHash CPU). Keccak-512 = original Keccak
-    (0x01 pad, rate 72), matching src/fdcx-hash/3rdParty/keccak.c.
+    Ground truth: fdcx-hash (FDCXHash CPU). Keccak-512 = original Keccak
+    (0x01 pad, rate 72), matching fdcx-hash/3rdParty/keccak.c.
 */
 
-// ---- constants (must match src/fdcx-hash/fdcxhash.cpp) ----
+// ---- constants (must match fdcx-hash/fdcxhash.cpp) ----
 #define FNV_PRIME 0x01000193u
 #define ACCESSES 32
 #define PARENTS  512

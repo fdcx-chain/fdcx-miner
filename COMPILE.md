@@ -101,6 +101,15 @@ cmake --build build
 Switching between them on an existing `build/` needs only the `cmake -B build ...` line again; a fresh start is
 `rm -rf build` first.
 
+### FDCX build (Linux, from the repo root)
+
+Release build for users (lean, default pacing; `libstdc++` is linked statically by `CMakeLists.txt`):
+
+```bash
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF
+cmake --build build
+```
+
 ## Run
 
 Solo (against your own `fdcxd` node) or pooled:

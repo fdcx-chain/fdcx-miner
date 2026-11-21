@@ -48,7 +48,7 @@ pacman -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-
 Same commands on both platforms (run in the MINGW64 shell on Windows):
 
 ```bash
-cd src/fdcx-miner
+cd fdcx-miner
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
@@ -81,6 +81,25 @@ Then only `OpenCL.dll` is needed at runtime, and that ships with the GPU driver
 | `LOWCPU` | `OFF` | GPU pacing. `OFF` = launches run back-to-back (GPU never idles → max/steady hashrate, ~1 full CPU core). `ON` = sleep between launches to the true profiled kernel time (~6% CPU) — lower CPU, but leaves tiny idle gaps that *may* cost a little hashrate or downclock on some setups (esp. headless). |
 
 Lean build: `-DAPICORE=OFF`. Low-CPU build: `-DLOWCPU=ON` (experiment on your GPU — compare hashrate vs the default).
+
+### FDCX builds (Windows, MINGW64 shell, from the repo root)
+
+Release build for users (portable, lean, default pacing so headless and RTX 50-series keep full hashrate):
+
+```bash
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"
+cmake --build build
+```
+
+Desktop build with a monitor attached, e.g. RTX 4060 Ti (same, plus low-CPU pacing):
+
+```bash
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DLOWCPU=ON -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"
+cmake --build build
+```
+
+Switching between them on an existing `build/` needs only the `cmake -B build ...` line again; a fresh start is
+`rm -rf build` first.
 
 ## Run
 

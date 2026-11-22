@@ -74,7 +74,10 @@ OpenCL miner. Development is tracked in git until the first tagged release.
 - **Rig auto-reboot** — the `reboot.bat`/`reboot.sh` spawn hook (`Farm::reboot` / `spawn_file_in_bin_dir`)
   and its `miner_reboot` API method; farm-management cruft we don't use. Dropped the **Boost.Process**
   and **Boost.DLL** dependencies it pulled in.
-- **OpenSSL/TLS** dependency, and the Hunter **`ethash`** package (replaced by `fdcx-hash`).
+- **OpenSSL/TLS** dependency, and the Hunter **`ethash`** package (replaced by `fdcx-hash`). Encrypted
+  stratum schemes (`stratums://`, `stratum+tls://`, `stratum+ssl://`) are refused with a message instead of
+  connecting in plain text; help and README examples use the FDCX pool and ports (`pool.feardc.net:3330`,
+  solo 3328, testnet `testnet-pool.feardc.net:13330`).
 - **`Eth`/`ETH_`-named identifiers de-branded:** cmake modules `EthCompilerSettings`/
   `EthCheckCXXFlags` → `CompilerSettings`/`CheckCXXFlags` (`eth_add_cxx_*`→`add_cxx_*`); the dead
   `BuildInfo.h.in` (`ETH_PROJECT_VERSION`/`ETH_BUILD_*`) dropped; `Guards.h` `__eth_l`→`__dev_l`.

@@ -404,13 +404,10 @@ public:
                 try
                 {
                     std::shared_ptr<URI> uri = std::shared_ptr<URI>(new URI(url));
-                    if (uri->SecLevel() != dev::SecureLevel::NONE &&
-                        uri->HostNameType() != dev::UriHostNameType::Dns && !getenv("SSL_NOVERIFY"))
-                    {
-                        warnings.push(
-                            "You have specified host " + uri->Host() + " with encryption enabled.");
-                        warnings.push("Certificate validation will likely fail");
-                    }
+                    // the stratum client has no TLS: an encrypted scheme would connect in plain text
+                    if (uri->SecLevel() != dev::SecureLevel::NONE)
+                        throw std::runtime_error("encrypted stratum (" + uri->Scheme() +
+                                                 ") is not supported, use stratum+tcp://");
                     m_PoolSettings.connections.push_back(uri);
                 }
                 catch (const std::exception& _ex)
@@ -951,24 +948,18 @@ public:
                  << "    " << endl
                  << "    where 'scheme' can be any of :" << endl
                  << "    " << endl
-                 << "    gbt        for Bitcoin getblocktemplate solo mining (against your fdcxd)" << endl
-                 << "    stratum    for tcp stratum mode" << endl
-                 << "    stratums   for tcp encrypted stratum mode" << endl
-                 << "    stratumss  for tcp encrypted stratum mode with strong TLS 1.2 "
-                    "validation"
+                 << "    gbt        for getblocktemplate solo mining (against your own fdcxd)" << endl
+                 << "    stratum    for tcp stratum mode (plain tcp, no encryption)" << endl
                  << endl
+                 << "    Example 1 (pool): -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330" << endl
+                 << "    Example 2 (pool, named worker): "
+                    "-P stratum+tcp://<fdcx1 address>.miner1@pool.feardc.net:3330"
                  << endl
-                 << "    Example 1 (solo): -P gbt://user:pass@127.0.0.1:13328 --wallet <FDCX address>" << endl
-                 << "    Example 2: "
-                    "-P stratum+tcp://<tfdcx-address>.miner1@pool.feardc.net:5555"
+                 << "    Example 3 (solo): -P gbt://user:pass@127.0.0.1:3328 --wallet <fdcx1 address>" << endl
+                 << "    Example 4 (testnet pool): "
+                    "-P stratum+tcp://<tfdcx1 address>@testnet-pool.feardc.net:13330"
                  << endl
-                 << "    Example 3: "
-                    "-P stratum://<tfdcx-address>.miner1@pool.feardc.net:9999/"
-                    "john.doe%40gmail.com"
-                 << endl
-                 << "    Example 4: "
-                    "-P stratum://<tfdcx-address>@pool.feardc.net:9999/miner1/"
-                    "john.doe%40gmail.com"
+                 << "    Example 5 (testnet solo): -P gbt://user:pass@127.0.0.1:13328 --wallet <tfdcx1 address>"
                  << endl
                  << endl
                  << "    Please note: if your user or worker or password do contain characters"

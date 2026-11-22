@@ -422,7 +422,9 @@ std::string URI::KnownSchemes(ProtocolFamily family)
     std::string schemes;
     for (const auto& s : s_schemes)
     {
-        if ((s.second.family == family) && (s.second.version != 999))
+        // encrypted schemes are refused (no TLS in the stratum client), so they are not listed
+        if ((s.second.family == family) && (s.second.version != 999) &&
+            (s.second.secure == SecureLevel::NONE))
             schemes += s.first + " ";
     }
     return schemes;

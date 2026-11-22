@@ -115,11 +115,13 @@ cmake --build build
 Solo (against your own `fdcxd` node) or pooled:
 
 ```bash
-# solo — needs your fdcxd RPC creds + payout address
-fdcxminer -P gbt://user:pass@127.0.0.1:13328 --wallet <FDCX address>
+# pool (stratum, plain tcp)
+fdcxminer -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
 
-# pool (stratum)
-fdcxminer -P stratum+tcp://<FDCX address>@<pool host>:13330
+# solo — needs your fdcxd RPC creds + payout address
+fdcxminer -P gbt://user:pass@127.0.0.1:3328 --wallet <fdcx1 address>
+
+# testnet: testnet-pool.feardc.net:13330, solo RPC 13328, tfdcx1 addresses
 ```
 
 `fdcxminer -H con` lists connection URL forms; `-H cl` lists OpenCL device options.

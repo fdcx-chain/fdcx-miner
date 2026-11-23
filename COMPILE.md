@@ -116,10 +116,10 @@ Solo (against your own `fdcxd` node) or pooled:
 
 ```bash
 # pool (stratum, plain tcp)
-fdcxminer -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
+fdcxminer -G -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
 
 # solo — needs your fdcxd RPC creds + payout address
-fdcxminer -P gbt://user:pass@127.0.0.1:3328 --wallet <fdcx1 address>
+fdcxminer -G -P gbt://user:pass@127.0.0.1:3328 --wallet <fdcx1 address>
 
 # testnet: testnet-pool.feardc.net:13330, solo RPC 13328, tfdcx1 addresses
 ```

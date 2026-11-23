@@ -36,18 +36,18 @@ fdcxminer --help
 
 ```sh
 # Pool: mine via the FDCX pool (your fdcx1 address is your pool username)
-fdcxminer -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
+fdcxminer -G -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
 
 # Pool with a worker name (optional .worker suffix labels the rig; payout still
 # goes to the address). Use the same address on every rig to pool earnings:
-fdcxminer -P stratum+tcp://<fdcx1 address>.<worker>@pool.feardc.net:3330
+fdcxminer -G -P stratum+tcp://<fdcx1 address>.<worker>@pool.feardc.net:3330
 
 # Solo: mine directly against your own fdcxd node (getblocktemplate)
-fdcxminer -P gbt://user:pass@127.0.0.1:3328 --wallet <fdcx1 address>
+fdcxminer -G -P gbt://user:pass@127.0.0.1:3328 --wallet <fdcx1 address>
 
 # Testnet: pool and solo
-fdcxminer -P stratum+tcp://<tfdcx1 address>@testnet-pool.feardc.net:13330
-fdcxminer -P gbt://user:pass@127.0.0.1:13328 --wallet <tfdcx1 address>
+fdcxminer -G -P stratum+tcp://<tfdcx1 address>@testnet-pool.feardc.net:13330
+fdcxminer -G -P gbt://user:pass@127.0.0.1:13328 --wallet <tfdcx1 address>
 
 # Stratum is plain tcp; encrypted schemes (stratums://, stratum+tls://) are refused.
 ```

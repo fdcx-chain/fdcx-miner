@@ -209,12 +209,24 @@ void PoolManager::setClientHandlers()
         });
 
     p_client->onSolutionRejected(
-        [&](std::chrono::milliseconds const& _responseDelay, unsigned const& _minerIdx) {
+        [&](std::chrono::milliseconds const& _responseDelay, unsigned const& _minerIdx, bool _stale,
+            std::string const& _reason) {
             std::stringstream ss;
             ss << std::setw(4) << std::setfill(' ') << _responseDelay.count() << " ms. "
                << m_selectedHost;
-            cwarn << FdcxRed "**Rejected" FdcxReset << ss.str();
-            Farm::f().accountSolution(_minerIdx, SolutionAccountingEnum::Rejected);
+            if (_stale)
+            {
+                // found for a job the pool replaced a moment earlier (new block): normal, no fault of
+                // miner, pool or GPU; counted as wasted (W), not as rejected (R)
+                cnote << FdcxYellow "**Stale   " FdcxReset << ss.str()
+                      << " (found for the previous block, normal)";
+                Farm::f().accountSolution(_minerIdx, SolutionAccountingEnum::Wasted);
+            }
+            else
+            {
+                cwarn << FdcxRed "**Rejected" FdcxReset << ss.str() << ": " << _reason;
+                Farm::f().accountSolution(_minerIdx, SolutionAccountingEnum::Rejected);
+            }
         });
 }
 

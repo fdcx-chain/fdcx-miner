@@ -92,7 +92,9 @@ public:
     }
 
     using SolutionAccepted = function<void(chrono::milliseconds const&, unsigned const&, bool)>;
-    using SolutionRejected = function<void(chrono::milliseconds const&, unsigned const&)>;
+    // stale: found for a job the pool had just replaced (normal, counted as wasted); reason: pool's text, one line
+    using SolutionRejected =
+        function<void(chrono::milliseconds const&, unsigned const&, bool, string const&)>;
     using Disconnected = function<void()>;
     using Connected = function<void()>;
     using WorkReceived = function<void(WorkPackage const&)>;

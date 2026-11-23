@@ -111,6 +111,8 @@ OpenCL miner. Development is tracked in git until the first tagged release.
 - **Solo mining, blocks 1-16.** The getblocktemplate client writes the coinbase height as the node
   does (`OP_1`…`OP_16` for heights 1-16); the plain number push made those blocks `bad-cb-height`
   now that BIP34 is active from block 1.
+- **Solo mining while transactions wait.** Coinbase-only blocks pay the subsidy without the fees of transactions they do not hold, the node refused them as `bad-cb-amount`.
+- **Stale shares are not errors.** A share found for the job the pool just replaced shows as yellow `**Stale` and counts as `W`; real refusals stay red `**Rejected` with the pool's reason on the same line.
 
 ### Preserved
 - **GPL-3.0** license and **every upstream file's GPL header + authorship attribution** stay

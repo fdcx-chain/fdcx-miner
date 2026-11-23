@@ -337,8 +337,7 @@ void FdcxSoloClient::processResponse(Json::Value& jRes)
                                      : (isError ? jRes["error"].get("message", "error").asString()
                                                 : "rejected");
             if (m_onSolutionRejected)
-                m_onSolutionRejected(std::chrono::milliseconds(0), 0);
-            cwarn << "submitblock rejected: " << reason;
+                m_onSolutionRejected(std::chrono::milliseconds(0), 0, false, "submitblock: " + reason);
         }
     }
 }
@@ -360,8 +359,22 @@ void FdcxSoloClient::buildWork(Json::Value& tmpl)
     }
     if (tmpl.isMember("transactions") && tmpl["transactions"].isArray() &&
         tmpl["transactions"].size() > 0)
+    {
+        // coinbasevalue holds the fees of every template transaction; a coinbase-only block may pay
+        // only the subsidy, else the node refuses it (bad-cb-amount)
+        long long fees = 0;
+        for (const auto& tx : tmpl["transactions"])
+            fees += tx.get("fee", 0).asInt64();
+        if (fees < 0 || fees > cbval)
+        {
+            cwarn << "getblocktemplate: transaction fees " << fees << " do not fit coinbasevalue " << cbval;
+            return;
+        }
+        cbval -= fees;
         cwarn << "Template has " << tmpl["transactions"].size()
-              << " transaction(s); this solo client mines coinbase-only blocks (no fees).";
+              << " transaction(s); this solo client mines coinbase-only blocks, their fees ("
+              << fees << " fearcents) stay with the next block.";
+    }
 
     // Only emit new work on a new block to mine on, or after a refresh interval (keeps
     // the timestamp fresh and re-rolls extranonce without restarting the nonce sweep each poll).

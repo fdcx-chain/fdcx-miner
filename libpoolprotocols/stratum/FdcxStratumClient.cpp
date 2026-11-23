@@ -3,9 +3,12 @@
     Part of fdcx-miner (GPL-3.0), FearDC 2026.
 */
 
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <string>
 #include <chrono>
 #include <istream>
 #include <ostream>
@@ -298,6 +301,57 @@ void FdcxStratumClient::processLine(const std::string& line)
     }
 }
 
+namespace
+{
+// Pool's refusal of a share as one short line, and whether it is a stale share. Stratum pools answer
+// "error": [code, "message", traceback] (code 21 = job not found; ckpool says "Stale"), some an object with
+// "message", a plain string, or "result": false with "reject-reason".
+string shareRejectReason(const Json::Value& jRes, bool& stale)
+{
+    const Json::Value& err = jRes["error"];
+    string text;
+    int code = 0;
+
+    if (err.isArray() && err.size() >= 2)
+    {
+        if (err[0u].isIntegral())
+            code = err[0u].asInt();
+        else if (err[0u].isString())
+            code = atoi(err[0u].asCString());
+        if (err[1u].isString())
+            text = err[1u].asString();
+    }
+    else if (err.isObject())
+    {
+        if (err["code"].isIntegral())
+            code = err["code"].asInt();
+        if (err["message"].isString())
+            text = err["message"].asString();
+    }
+    else if (err.isString())
+        text = err.asString();
+
+    if (text.empty() && jRes["reject-reason"].isString())
+        text = jRes["reject-reason"].asString();
+    if (text.empty())
+        text = "rejected";
+
+    string lower(text);
+    for (char& ch : lower)
+        ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+    stale = (code == 21) || (lower.find("stale") != string::npos);
+
+    if (code)
+        text = to_string(code) + " " + text;
+    for (char& ch : text)  // one line, whatever the pool sent
+        if (static_cast<unsigned char>(ch) < 0x20)
+            ch = ' ';
+    if (text.size() > 200)
+        text.resize(200);
+    return text;
+}
+}  // namespace
+
 void FdcxStratumClient::processResponse(Json::Value& jRes)
 {
     int id = jRes.get("id", 0).asInt();
@@ -342,10 +396,10 @@ void FdcxStratumClient::processResponse(Json::Value& jRes)
         }
         else
         {
-            std::string reason = isError ? jRes["error"].toStyledString() : "rejected";
+            bool stale = false;
+            std::string reason = shareRejectReason(jRes, stale);
             if (m_onSolutionRejected)
-                m_onSolutionRejected(std::chrono::milliseconds(0), 0);
-            cwarn << "Share rejected: " << reason;
+                m_onSolutionRejected(std::chrono::milliseconds(0), 0, stale, reason);
         }
     }
 }

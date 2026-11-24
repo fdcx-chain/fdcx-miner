@@ -33,6 +33,10 @@ extern bool g_exitOnError;
 
 namespace dev
 {
+/// Miner asks to quit: a host program that set g_quitHandler gets the call, the program itself gets SIGTERM.
+extern void (*g_quitHandler)();
+void requestQuit();
+
 enum class WorkerState
 {
     Starting,

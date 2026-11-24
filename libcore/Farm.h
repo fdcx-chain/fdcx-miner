@@ -87,6 +87,12 @@ public:
     void setWork(WorkPackage const& _newWp);
 
     /**
+     * @brief Resumes a miner paused by request; it gets the current job with its own nonce
+     *        range again instead of idling until the next job comes.
+     */
+    void resumeMiner(unsigned _index);
+
+    /**
      * @brief Start a number of miners.
      */
     bool start();
@@ -250,6 +256,7 @@ private:
     std::vector<std::shared_ptr<Miner>> m_miners;  // Collection of miners
 
     WorkPackage m_currentWp;
+    uint64_t m_workStartNonce = 0;  // first nonce of the current job, miner i starts at its segment from it
     EpochContext m_currentEc;
 
     std::atomic<bool> m_isMining = {false};

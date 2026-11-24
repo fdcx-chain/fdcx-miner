@@ -16,6 +16,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(APICORE "Build with API Server support" ON)
 option(DEVBUILD "Log developer metrics" OFF)
 option(LOWCPU "Low-CPU GPU pacing: sleep to the true (profiled) kernel time between launches (~6% CPU) instead of a back-to-back blocking read (~1 full core). Default OFF = max/steady hashrate." OFF)
+option(MINER_LIBRARY "Build libfdcxminer, a shared library with a C interface for programs that mine themselves, instead of the fdcxminer program" OFF)
+
+if(MINER_LIBRARY)
+    # all static parts end up inside one shared library
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
 
 if(APICORE)
     add_definitions(-DAPI_CORE)
@@ -42,12 +48,14 @@ message("-- Build ${CMAKE_BUILD_TYPE} / ${CMAKE_SYSTEM_NAME}")
 message("----------------------------------------------------------------- components")
 message("-- APICORE          Build API Server components                  ${APICORE}")
 message("-- DEVBUILD         Build with dev logging                       ${DEVBUILD}")
+message("-- MINER_LIBRARY    Shared library instead of program            ${MINER_LIBRARY}")
 message("----------------------------------------------------------------------------")
 message("")
 
 include(CompilerSettings)
 if(UNIX AND NOT APPLE)
     set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static-libstdc++")
+    set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -static-libstdc++ -static-libgcc")
 endif()
 
 # Generate the build-info header (version + build environment).

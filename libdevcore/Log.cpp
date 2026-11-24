@@ -36,6 +36,7 @@ unsigned g_logOptions = 0;
 bool g_logNoColor = false;
 bool g_logSyslog = false;
 bool g_logStdout = false;
+void (*g_logSink)(char const* _line) = nullptr;
 
 const char* LogChannel::name()
 {
@@ -115,6 +116,24 @@ void dev::simpleDebugOut(std::string const& _s)
 {
     try
     {
+        // A host program takes the lines itself, colors are left out for it
+        if (g_logSink)
+        {
+            std::string line;
+            bool skip = false;
+            for (auto it : _s)
+            {
+                if (!skip && it == '\x1b')
+                    skip = true;
+                else if (skip && it == 'm')
+                    skip = false;
+                else if (!skip)
+                    line += it;
+            }
+            g_logSink(line.c_str());
+            return;
+        }
+
         std::ostream& os = g_logStdout ? std::cout : std::clog;
         if (!g_logNoColor)
         {

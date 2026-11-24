@@ -231,11 +231,30 @@ void Farm::setWork(WorkPackage const& _newWp)
         _startNonce = m_nonce_scrambler;
     }
 
+    m_workStartNonce = _startNonce;
     for (unsigned int i = 0; i < m_miners.size(); i++)
     {
         m_currentWp.startNonce = _startNonce + ((uint64_t)i << m_nonce_segment_with);
         m_miners.at(i)->setWork(m_currentWp);
     }
+}
+
+void Farm::resumeMiner(unsigned _index)
+{
+    Guard l(x_minerWork);
+
+    if (_index >= m_miners.size())
+        return;
+
+    m_miners.at(_index)->resume(MinerPauseEnum::PauseDueToAPIRequest);
+
+    // no job yet: the miner gets the first one with all others
+    if (!m_currentWp)
+        return;
+
+    WorkPackage wp = m_currentWp;
+    wp.startNonce = m_workStartNonce + ((uint64_t)_index << m_nonce_segment_with);
+    m_miners.at(_index)->setWork(wp);
 }
 
 /**

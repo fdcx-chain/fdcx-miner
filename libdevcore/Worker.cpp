@@ -28,6 +28,16 @@
 using namespace std;
 using namespace dev;
 
+void (*dev::g_quitHandler)() = nullptr;
+
+void dev::requestQuit()
+{
+    if (g_quitHandler)
+        g_quitHandler();
+    else
+        raise(SIGTERM);
+}
+
 void Worker::startWorking()
 {
     DEV_BUILD_LOG_PROGRAMFLOW(cnote, "Worker::startWorking() begin");
@@ -62,7 +72,7 @@ void Worker::startWorking()
                     if (g_exitOnError)
                     {
                         clog(WarnChannel) << "Terminating due to --exit";
-                        raise(SIGTERM);
+                        requestQuit();
                     }
                 }
 

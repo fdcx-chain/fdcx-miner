@@ -79,6 +79,7 @@ Then only `OpenCL.dll` is needed at runtime, and that ships with the GPU driver
 | `APICORE` | `ON` | Build the API / monitoring server. `OFF` for a lean miner. |
 | `DEVBUILD` | `OFF` | Extra developer-metric logging. |
 | `LOWCPU` | `OFF` | GPU pacing. `OFF` = launches run back-to-back (GPU never idles → max/steady hashrate, ~1 full CPU core). `ON` = sleep between launches to the true profiled kernel time (~6% CPU) — lower CPU, but leaves tiny idle gaps that *may* cost a little hashrate or downclock on some setups (esp. headless). |
+| `MINER_LIBRARY` | `OFF` | `ON` builds `libfdcxminer` (`.dll`, `.so` or `.dylib`) instead of the program: the same miner for programs that mine themselves, through the C interface in `fdcxminer/libfdcxminer.h`. Pacing is chosen at each start there. |
 
 Lean build: `-DAPICORE=OFF`. Low-CPU build: `-DLOWCPU=ON` (experiment on your GPU — compare hashrate vs the default).
 
@@ -109,6 +110,29 @@ Release build for users (lean, default pacing; `libstdc++` is linked statically 
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF
 cmake --build build
 ```
+
+### Library build (libfdcxminer, from the repo root)
+
+The same miner as a shared library for programs that mine themselves, through the C interface in
+`fdcxminer/libfdcxminer.h`. It goes to its own folder under `build/`, so it never mixes with the program build.
+
+Windows (MINGW64 shell; the MinGW runtime is linked into the DLL by `fdcxminer/CMakeLists.txt`):
+
+```bash
+cmake -B build/lib -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DMINER_LIBRARY=ON
+cmake --build build/lib
+```
+
+Result: `build/lib/fdcxminer/libfdcxminer.dll`, it needs only Windows DLLs and the driver's `OpenCL.dll`.
+
+Linux (`libstdc++` and `libgcc` are linked statically by `CMakeLists.txt`):
+
+```bash
+cmake -B build/lib -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DMINER_LIBRARY=ON
+cmake --build build/lib
+```
+
+Result: `build/lib/fdcxminer/libfdcxminer.so`.
 
 ## Run
 

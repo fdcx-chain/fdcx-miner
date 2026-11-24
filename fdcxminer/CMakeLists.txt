@@ -1,14 +1,33 @@
 cmake_policy(SET CMP0015 NEW)
 
-aux_source_directory(. SRC_LIST)
-
 include_directories(BEFORE ..)
-
-set(EXECUTABLE fdcxminer)
 
 file(GLOB HEADERS "*.h")
 
-add_executable(${EXECUTABLE} ${SRC_LIST} ${HEADERS})
+if(MINER_LIBRARY)
+	# libfdcxminer: the same miner, driven through the C interface of libfdcxminer.h
+	set(LIBRARY fdcxminer)
+	add_library(${LIBRARY} SHARED library.cpp ${HEADERS})
+	set_target_properties(${LIBRARY} PROPERTIES PREFIX "lib" C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
+	target_compile_definitions(${LIBRARY} PRIVATE FDCXMINER_BUILD)
+	target_link_libraries(${LIBRARY} PRIVATE core poolprotocols devcore Boost::system Boost::thread)
+
+	if(MINGW)
+		# one file without MinGW runtime libraries next to it
+		target_link_options(${LIBRARY} PRIVATE -Wl,--allow-multiple-definition -static -static-libgcc -static-libstdc++)
+	endif()
+	if(WIN32)
+		target_link_libraries(${LIBRARY} PRIVATE ws2_32 mswsock)
+	endif()
+
+	include(GNUInstallDirs)
+	install(TARGETS ${LIBRARY} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+	return()
+endif()
+
+set(EXECUTABLE fdcxminer)
+
+add_executable(${EXECUTABLE} main.cpp ${HEADERS})
 if(WIN32)
 	enable_language(RC)   # windres (MinGW) / rc (MSVC)
 	configure_file(${CMAKE_CURRENT_SOURCE_DIR}/fdcxminer.rc.in ${CMAKE_CURRENT_BINARY_DIR}/fdcxminer.rc @ONLY)

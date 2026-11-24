@@ -21,7 +21,6 @@
 #include <windows.h>
 #endif
 
-#ifdef FDCX_LOWCPU_PACING
 // Low-CPU pacing: sleep most of the (true, GPU-profiled) kernel time before the blocking
 // read, so the driver's busy-wait window is short. Windows needs a high-resolution timer
 // because std::this_thread::sleep_for rounds to the ~15.6 ms system tick.
@@ -50,7 +49,6 @@ static void fdcx_sleep_ms(double ms)
 #endif
     std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(ms));
 }
-#endif  // FDCX_LOWCPU_PACING
 
 using namespace dev;
 using namespace fdcx;
@@ -249,10 +247,10 @@ std::vector<cl::Platform> getPlatforms()
     {
 #if defined(CL_PLATFORM_NOT_FOUND_KHR)
         if (err.err() == CL_PLATFORM_NOT_FOUND_KHR)
-            std::cerr << "No OpenCL platforms found" << std::endl;
+            cwarn << "No OpenCL platforms found";
         else
 #endif
-            std::cerr << "OpenCL error : " << err.what();
+            cwarn << "OpenCL error : " << err.what();
     }
     return platforms;
 }
@@ -318,14 +316,12 @@ void CLMiner::workLoop()
     // sleep: idle gaps make the driver downclock (severe on headless WDDM / Blackwell),
     // and a wall-clock-derived sleep ratchets itself upward. Costs ~1 CPU core.
     //
-    // LOWCPU=ON: sleep ~90% of the previous kernel's TRUE GPU time (from event profiling,
+    // lowCpu (LOWCPU=ON or the library's option): sleep ~90% of the previous kernel's TRUE GPU time (from event profiling,
     // not wall-clock — no ratchet) before the blocking read, so the driver busy-waits only
     // briefly. ~6% CPU; wakes just before the kernel ends so the GPU barely idles.
-#ifdef FDCX_LOWCPU_PACING
     cl::Event searchEvent;
     bool havePending = false;
     double lastKernelMs = 0.0;
-#endif
 
     if (!initDevice())
     return;
@@ -334,19 +330,21 @@ void CLMiner::workLoop()
     {
         while (!shouldStop())
         {
+            // A host program may switch pacing while mining, a launch reads it once
+            const bool lowCpu = m_settings.lowCpuLive ?
+                                    m_settings.lowCpuLive->load(std::memory_order_relaxed) :
+                                    m_settings.lowCpu;
+
             // Read results from the previous kernel run: out[0]=count, out[1..15]=nonces.
             // The blocking read waits for that kernel to finish (in-order queue).
             uint32_t results[16] = {0};
             if (m_queue.size())
             {
-#ifdef FDCX_LOWCPU_PACING
                 // Idle most of the expected kernel time; the blocking read waits the rest.
-                if (havePending && lastKernelMs > 0.2)
+                if (lowCpu && havePending && lastKernelMs > 0.2)
                     fdcx_sleep_ms(lastKernelMs * 0.9);
-#endif
                 m_queue[0].enqueueReadBuffer(m_searchBuffer[0], CL_TRUE, 0, 64, results);
-#ifdef FDCX_LOWCPU_PACING
-                if (havePending)
+                if (lowCpu && havePending)
                 {
                     // True GPU execution time of the launch we just waited on (ns -> ms).
                     cl_ulong t0 = searchEvent.getProfilingInfo<CL_PROFILING_COMMAND_START>();
@@ -354,7 +352,6 @@ void CLMiner::workLoop()
                     lastKernelMs = (double)(t1 - t0) / 1.0e6;
                     havePending = false;
                 }
-#endif
                 if (results[0])
                     m_queue[0].enqueueWriteBuffer(
                         m_searchBuffer[0], CL_FALSE, 0, sizeof(uint32_t), &zero);
@@ -382,9 +379,7 @@ void CLMiner::workLoop()
                     if (!initEpoch())
                         break;  // This will simply exit the thread
 
-#ifdef FDCX_LOWCPU_PACING
                     havePending = false;  // queue rebuilt: no launch in flight
-#endif
                     m_abortqueue.push_back(cl::CommandQueue(m_context[0], m_device));
                 }
 
@@ -412,14 +407,15 @@ void CLMiner::workLoop()
 
             // Run the kernel (arg 0 = start nonce; header/dag/results are persistent args).
             m_searchKernel.setArg(0, (uint32_t)startNonce);
-#ifdef FDCX_LOWCPU_PACING
-            m_queue[0].enqueueNDRangeKernel(m_searchKernel, cl::NullRange,
-                m_settings.globalWorkSize, m_settings.localWorkSize, nullptr, &searchEvent);
-            havePending = true;
-#else
-            m_queue[0].enqueueNDRangeKernel(m_searchKernel, cl::NullRange,
-                m_settings.globalWorkSize, m_settings.localWorkSize);
-#endif
+            if (lowCpu)
+            {
+                m_queue[0].enqueueNDRangeKernel(m_searchKernel, cl::NullRange,
+                    m_settings.globalWorkSize, m_settings.localWorkSize, nullptr, &searchEvent);
+                havePending = true;
+            }
+            else
+                m_queue[0].enqueueNDRangeKernel(m_searchKernel, cl::NullRange,
+                    m_settings.globalWorkSize, m_settings.localWorkSize);
 
             // Report candidate nonces from the previous run; the host re-verifies in Farm::eval.
             uint32_t count = results[0];
@@ -488,7 +484,7 @@ void CLMiner::enumDevices(std::map<string, DeviceDescriptor>& _DevicesCollection
             platformType = ClPlatformTypeEnum::Apple;
         else
         {
-            std::cerr << "Unrecognized platform " << platformName << std::endl;
+            cwarn << "Unrecognized platform " << platformName;
             continue;
         }
 
@@ -585,6 +581,16 @@ void CLMiner::enumDevices(std::map<string, DeviceDescriptor>& _DevicesCollection
             deviceDescriptor.clDeviceOrdinal = dIdx;
 
             deviceDescriptor.clName = deviceDescriptor.name;
+
+            // AMD names the chip (gfx1036) in CL_DEVICE_NAME; its board name is the one users know
+            if (platformType == ClPlatformTypeEnum::Amd)
+            {
+                char board[256] = {0};
+                if (clGetDeviceInfo(device.get(), 0x4038 /* CL_DEVICE_BOARD_NAME_AMD */,
+                        sizeof(board) - 1, board, NULL) == CL_SUCCESS &&
+                    board[0])
+                    deviceDescriptor.name = board;
+            }
             deviceDescriptor.clDeviceVersion = device.getInfo<CL_DEVICE_VERSION>();
             deviceDescriptor.clDeviceVersionMajor =
                 std::stoi(deviceDescriptor.clDeviceVersion.substr(7, 1));
@@ -769,12 +775,12 @@ bool CLMiner::initEpoch_internal()
         m_context.clear();
         m_context.push_back(cl::Context(vector<cl::Device>(&m_device, &m_device + 1)));
         m_queue.clear();
-#ifdef FDCX_LOWCPU_PACING
-        // Profiling lets us read each kernel's true GPU time to pace the pre-read sleep.
-        m_queue.push_back(cl::CommandQueue(m_context[0], m_device, CL_QUEUE_PROFILING_ENABLE));
-#else
-        m_queue.push_back(cl::CommandQueue(m_context[0], m_device));
-#endif
+        // Profiling lets us read each kernel's true GPU time to pace the pre-read sleep;
+        // pacing that can be switched while mining needs it from the start.
+        if (m_settings.lowCpu || m_settings.lowCpuLive)
+            m_queue.push_back(cl::CommandQueue(m_context[0], m_device, CL_QUEUE_PROFILING_ENABLE));
+        else
+            m_queue.push_back(cl::CommandQueue(m_context[0], m_device));
 
 
         m_dagItems = m_epochContext.dagNumItems;

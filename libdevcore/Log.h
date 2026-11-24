@@ -56,6 +56,7 @@ extern unsigned g_logOptions;
 extern bool g_logNoColor;
 extern bool g_logSyslog;
 extern bool g_logStdout;
+extern void (*g_logSink)(char const* _line);  // when set, log lines go here without colors instead of the console
 
 namespace dev
 {

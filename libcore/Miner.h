@@ -111,6 +111,12 @@ struct CLSettings : public MinerSettings
     unsigned globalWorkSize = 0;
     unsigned globalWorkSizeMultiplier = 65536;
     unsigned localWorkSize = 128;
+#ifdef FDCX_LOWCPU_PACING
+    bool lowCpu = true;   // sleep to the profiled kernel time between launches (LOWCPU=ON)
+#else
+    bool lowCpu = false;  // launches back-to-back
+#endif
+    const std::atomic<bool>* lowCpuLive = nullptr;  // when set (library), read on every launch instead of lowCpu
 };
 
 // Holds settings for CPU Miner

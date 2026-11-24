@@ -484,6 +484,8 @@ void CLMiner::enumDevices(std::map<string, DeviceDescriptor>& _DevicesCollection
             platformType = ClPlatformTypeEnum::Nvidia;
         else if (platformName.find("Intel") != string::npos)
             platformType = ClPlatformTypeEnum::Intel;
+        else if (platformName == "Apple")
+            platformType = ClPlatformTypeEnum::Apple;
         else
         {
             std::cerr << "Unrecognized platform " << platformName << std::endl;
@@ -545,6 +547,12 @@ void CLMiner::enumDevices(std::map<string, DeviceDescriptor>& _DevicesCollection
                 uniqueId = s.str();
 
             }
+            else if (clDeviceType == DeviceTypeEnum::Gpu && platformType == ClPlatformTypeEnum::Apple)
+            {
+                std::ostringstream s;
+                s << "Apple GPU " << pIdx << "." << dIdx;
+                uniqueId = s.str();
+            }
             else if (clDeviceType == DeviceTypeEnum::Cpu)
             {
                 std::ostringstream s;
@@ -584,7 +592,9 @@ void CLMiner::enumDevices(std::map<string, DeviceDescriptor>& _DevicesCollection
                 std::stoi(deviceDescriptor.clDeviceVersion.substr(9, 1));
             deviceDescriptor.totalMemory = device.getInfo<CL_DEVICE_GLOBAL_MEM_SIZE>();
             // Integrated GPUs share system RAM (no real VRAM) -> ~0 h/s on the 4.83 GB DAG.
+            // Apple Silicon GPUs share their fast unified memory and are the only GPU of the Mac.
             deviceDescriptor.clDeviceIntegrated =
+                platformType != ClPlatformTypeEnum::Apple &&
                 device.getInfo<CL_DEVICE_HOST_UNIFIED_MEMORY>() != CL_FALSE;
             deviceDescriptor.clMaxMemAlloc = device.getInfo<CL_DEVICE_MAX_MEM_ALLOC_SIZE>();
             deviceDescriptor.clMaxWorkGroup = device.getInfo<CL_DEVICE_MAX_WORK_GROUP_SIZE>();
@@ -651,7 +661,8 @@ bool CLMiner::initDevice()
         m_hwmoninfo.devicePciId = m_deviceDescriptor.uniqueId;
         m_hwmoninfo.deviceIndex = -1;  // Will be later on mapped by nvml (see Farm() constructor)
     }
-    else if (m_deviceDescriptor.clPlatformType == ClPlatformTypeEnum::Intel)
+    else if (m_deviceDescriptor.clPlatformType == ClPlatformTypeEnum::Intel ||
+             m_deviceDescriptor.clPlatformType == ClPlatformTypeEnum::Apple)
     {
         m_hwmoninfo.deviceType = HwMonitorInfoType::UNKNOWN;
         m_hwmoninfo.devicePciId = m_deviceDescriptor.uniqueId;

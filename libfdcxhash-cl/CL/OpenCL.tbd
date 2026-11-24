@@ -1,0 +1,38 @@
+--- !tapi-tbd
+# Link stub of the OpenCL framework of macOS, OpenCL 1.2 calls, for building without a Mac.
+# The miner targets OpenCL 1.2 (CL_TARGET_OPENCL_VERSION 120), the highest macOS has.
+tbd-version:     4
+targets:         [ x86_64-macos, arm64-macos ]
+install-name:    '/System/Library/Frameworks/OpenCL.framework/Versions/A/OpenCL'
+current-version: 1.0
+exports:
+  - targets:         [ x86_64-macos, arm64-macos ]
+    symbols:         [ _clBuildProgram, _clCompileProgram, _clCreateBuffer, _clCreateCommandQueue,
+                       _clCreateContext, _clCreateContextFromType, _clCreateImage, _clCreateImage2D,
+                       _clCreateImage3D, _clCreateKernel, _clCreateKernelsInProgram,
+                       _clCreateProgramWithBinary, _clCreateProgramWithBuiltInKernels,
+                       _clCreateProgramWithSource, _clCreateSampler, _clCreateSubBuffer,
+                       _clCreateSubDevices, _clCreateUserEvent, _clEnqueueBarrier,
+                       _clEnqueueBarrierWithWaitList, _clEnqueueCopyBuffer, _clEnqueueCopyBufferRect,
+                       _clEnqueueCopyBufferToImage, _clEnqueueCopyImage, _clEnqueueCopyImageToBuffer,
+                       _clEnqueueFillBuffer, _clEnqueueFillImage, _clEnqueueMapBuffer,
+                       _clEnqueueMapImage, _clEnqueueMarker, _clEnqueueMarkerWithWaitList,
+                       _clEnqueueMigrateMemObjects, _clEnqueueNativeKernel, _clEnqueueNDRangeKernel,
+                       _clEnqueueReadBuffer, _clEnqueueReadBufferRect, _clEnqueueReadImage,
+                       _clEnqueueTask, _clEnqueueUnmapMemObject, _clEnqueueWaitForEvents,
+                       _clEnqueueWriteBuffer, _clEnqueueWriteBufferRect, _clEnqueueWriteImage,
+                       _clFinish, _clFlush, _clGetCommandQueueInfo, _clGetContextInfo,
+                       _clGetDeviceIDs, _clGetDeviceInfo, _clGetEventInfo, _clGetEventProfilingInfo,
+                       _clGetExtensionFunctionAddress, _clGetExtensionFunctionAddressForPlatform,
+                       _clGetImageInfo, _clGetKernelArgInfo, _clGetKernelInfo,
+                       _clGetKernelWorkGroupInfo, _clGetMemObjectInfo, _clGetPlatformIDs,
+                       _clGetPlatformInfo, _clGetProgramBuildInfo, _clGetProgramInfo,
+                       _clGetSamplerInfo, _clGetSupportedImageFormats, _clLinkProgram,
+                       _clReleaseCommandQueue, _clReleaseContext, _clReleaseDevice, _clReleaseEvent,
+                       _clReleaseKernel, _clReleaseMemObject, _clReleaseProgram, _clReleaseSampler,
+                       _clRetainCommandQueue, _clRetainContext, _clRetainDevice, _clRetainEvent,
+                       _clRetainKernel, _clRetainMemObject, _clRetainProgram, _clRetainSampler,
+                       _clSetEventCallback, _clSetKernelArg, _clSetMemObjectDestructorCallback,
+                       _clSetUserEventStatus, _clUnloadCompiler, _clUnloadPlatformCompiler,
+                       _clWaitForEvents ]
+...

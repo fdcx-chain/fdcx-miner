@@ -13,6 +13,10 @@ set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# No run path into the build machine's folders: the OpenCL loader of the GPU driver is found by
+# the system, the one in depends is only for linking.
+set(CMAKE_SKIP_RPATH ON)
+
 option(APICORE "Build with API Server support" ON)
 option(DEVBUILD "Log developer metrics" OFF)
 option(MINER_LIBRARY "Build libfdcxminer, a shared library with a C interface for programs that mine themselves, instead of the fdcxminer program" OFF)

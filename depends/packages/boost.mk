@@ -15,6 +15,8 @@ define $(package)_set_vars
   $(package)_config_opts += -DCMAKE_DISABLE_FIND_PACKAGE_ICU=ON
   # Install to a unique path to prevent accidental inclusion via other dependencies' -I flags.
   $(package)_config_opts += -DCMAKE_INSTALL_INCLUDEDIR=$(package)/include
+  # CMake before 4.2 looks for Apple's install_name_tool when cross compiling for macOS, it is never used (as in qt.mk of core)
+  $(package)_config_opts_darwin += -DCMAKE_INSTALL_NAME_TOOL=true
 endef
 
 define $(package)_config_cmds

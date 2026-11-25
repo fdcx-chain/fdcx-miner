@@ -1,6 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(fdcxminer VERSION 0.20.0 LANGUAGES CXX C)
+project(fdcxminer VERSION 0.20.0 LANGUAGES NONE)
+
+# CMake before 4.2 looks for Apple's install_name_tool when cross compiling for macOS, it is never
+# used (same as fdcx-core)
+if(CMAKE_VERSION VERSION_LESS 4.2 AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT CMAKE_HOST_APPLE)
+    set(CMAKE_INSTALL_NAME_TOOL "${CMAKE_COMMAND} -E true")
+endif()
+enable_language(CXX)
+enable_language(C)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 

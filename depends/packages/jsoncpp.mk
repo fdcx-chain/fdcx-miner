@@ -11,6 +11,8 @@ define $(package)_set_vars
   $(package)_config_opts += -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON -DBUILD_OBJECT_LIBS=OFF
   $(package)_config_opts += -DJSONCPP_WITH_TESTS=OFF -DJSONCPP_WITH_POST_BUILD_UNITTEST=OFF
   $(package)_config_opts += -DJSONCPP_WITH_EXAMPLE=OFF -DJSONCPP_WITH_PKGCONFIG_SUPPORT=OFF
+  # CMake before 4.2 looks for Apple's install_name_tool when cross compiling for macOS, it is never used (as in qt.mk of core)
+  $(package)_config_opts_darwin += -DCMAKE_INSTALL_NAME_TOOL=true
 endef
 
 define $(package)_config_cmds

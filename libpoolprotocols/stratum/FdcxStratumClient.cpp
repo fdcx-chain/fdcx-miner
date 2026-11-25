@@ -23,10 +23,9 @@ using namespace fdcxutil;  // FDCX serialization / hashing helpers (../FdcxUtil.
 using namespace boost::placeholders;
 using boost::asio::ip::tcp;
 
-FdcxStratumClient::FdcxStratumClient(int worktimeout, int responsetimeout)
+FdcxStratumClient::FdcxStratumClient(int worktimeout, int /*responsetimeout*/)
   : PoolClient(),
     m_worktimeout(worktimeout),
-    m_responsetimeout(responsetimeout),
     m_io_strand(boost::asio::make_strand(g_io_service)),
     m_socket(g_io_service),
     m_resolver(g_io_service),

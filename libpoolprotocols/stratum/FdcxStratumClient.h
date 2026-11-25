@@ -71,7 +71,6 @@ private:
     void buildWork(bool cleanJobs);
 
     int m_worktimeout;
-    int m_responsetimeout;
     int m_workloop_interval = 1000;
 
     // connection / auth state

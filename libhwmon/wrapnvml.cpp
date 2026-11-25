@@ -48,6 +48,10 @@ wrap_nvml_handle* wrap_nvml_create()
 #elif defined(__linux)
     /* 64-bit linux assumed */
 #define libnvidia_ml "libnvidia-ml.so.1"
+#elif defined(__APPLE__)
+    /* macOS has no NVML */
+#define libnvidia_ml ""
+    return nullptr;
 #else
 #define libnvidia_ml ""
 #warning "Unrecognized platform: need NVML DLL path for this platform..."

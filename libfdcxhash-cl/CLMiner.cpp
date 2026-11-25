@@ -758,16 +758,15 @@ bool CLMiner::initEpoch_internal()
     {
 
         char options[256] = {0};
-        int computeCapability = 0;
 #ifndef __clang__
 
         // Nvidia
         if (!m_deviceDescriptor.clNvCompute.empty())
         {
-            computeCapability =
+            int computeCapability =
                 m_deviceDescriptor.clNvComputeMajor * 10 + m_deviceDescriptor.clNvComputeMinor;
             int maxregs = computeCapability >= 35 ? 72 : 63;
-            sprintf(options, "-cl-nv-maxrregcount=%d", maxregs);
+            snprintf(options, sizeof(options), "-cl-nv-maxrregcount=%d", maxregs);
         }
 
 #endif

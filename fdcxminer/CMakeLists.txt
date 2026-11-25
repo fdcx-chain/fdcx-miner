@@ -27,6 +27,10 @@ if(MINER_LIBRARY)
 		target_link_options(${LIBRARY} PRIVATE -Wl,--version-script=${MAP})
 		set_target_properties(${LIBRARY} PROPERTIES LINK_DEPENDS ${MAP})
 	endif()
+	if(APPLE)
+		# name inside the library, programs load it by their own path; never the folder it was built in
+		set_target_properties(${LIBRARY} PROPERTIES INSTALL_NAME_DIR "@rpath" BUILD_WITH_INSTALL_NAME_DIR ON)
+	endif()
 
 	include(GNUInstallDirs)
 	install(TARGETS ${LIBRARY} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

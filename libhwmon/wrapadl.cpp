@@ -35,6 +35,10 @@ wrap_adl_handle* wrap_adl_create()
 #elif defined(__linux)
     /* 64-bit linux assumed */
 #define libatiadlxx "libatiadlxx.so"
+#elif defined(__APPLE__)
+    /* macOS has no ADL */
+#define libatiadlxx ""
+    return nullptr;
 #else
 #define libatiadlxx ""
 #warning "Unrecognized platform: need ADL DLL path for this platform..."
@@ -193,7 +197,7 @@ int wrap_adl_get_gpu_pci_id(wrap_adl_handle* adlh, int gpuindex, char* idbuf, in
         return -1;
 
     char buf[256];
-    sprintf(buf, "%04x:%02x:%02x",
+    snprintf(buf, sizeof(buf), "%04x:%02x:%02x",
         0,  // Is probably 0
         adlh->devs[adlh->phys_logi_device_id[gpuindex]].iBusNumber,
         adlh->devs[adlh->phys_logi_device_id[gpuindex]].iDeviceNumber);

@@ -310,13 +310,13 @@ void CLMiner::workLoop()
     // The work package currently processed by GPU.
     WorkPackage current;
 
-    // Pacing (default, LOWCPU=OFF): launches run back-to-back — each iteration does a
+    // Pacing (default): launches run back-to-back — each iteration does a
     // blocking read of the previous kernel's results (the in-order queue is the sync
     // point) then immediately enqueues the next kernel, so the GPU is never idle. No
     // sleep: idle gaps make the driver downclock (severe on headless WDDM / Blackwell),
     // and a wall-clock-derived sleep ratchets itself upward. Costs ~1 CPU core.
     //
-    // lowCpu (LOWCPU=ON or the library's option): sleep ~90% of the previous kernel's TRUE GPU time (from event profiling,
+    // lowCpu (--cl-low-cpu, or the library's switch): sleep ~90% of the previous kernel's TRUE GPU time (from event profiling,
     // not wall-clock — no ratchet) before the blocking read, so the driver busy-waits only
     // briefly. ~6% CPU; wakes just before the kernel ends so the GPU barely idles.
     cl::Event searchEvent;

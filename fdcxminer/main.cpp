@@ -304,6 +304,8 @@ public:
         app.add_option("--cl-local-work", m_CLSettings.localWorkSize, "")
             ->check(CLI::IsMember({64, 128, 256}));
 
+        app.add_flag("--cl-low-cpu", m_CLSettings.lowCpu, "");
+
 
 
 
@@ -724,10 +726,10 @@ public:
                  << "                        Value will be adjusted to nearest power of 2" << endl
                  << "    --cl-local-work     UINT {64,128,256} Default = 128" << endl
                  << "                        Set the local work size multiplier" << endl
-                 << "    --cl-nobin          FLAG" << endl
-                 << "                        Use openCL kernel. Do not load binary kernel" << endl
-                 << "    --cl-noexit         FLAG" << endl
-                 << "                        Don't use fast exit algorithm" << endl;
+                 << "    --cl-low-cpu        FLAG" << endl
+                 << "                        Sleep between GPU runs to the measured kernel time:" << endl
+                 << "                        about 6% CPU instead of one full core, hashrate can" << endl
+                 << "                        drop a little" << endl;
         }
 
         if (ctx == "cu")

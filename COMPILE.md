@@ -78,33 +78,30 @@ Then only `OpenCL.dll` is needed at runtime, and that ships with the GPU driver
 | --- | --- | --- |
 | `APICORE` | `ON` | Build the API / monitoring server. `OFF` for a lean miner. |
 | `DEVBUILD` | `OFF` | Extra developer-metric logging. |
-| `LOWCPU` | `OFF` | GPU pacing. `OFF` = launches run back-to-back (GPU never idles → max/steady hashrate, ~1 full CPU core). `ON` = sleep between launches to the true profiled kernel time (~6% CPU) — lower CPU, but leaves tiny idle gaps that *may* cost a little hashrate or downclock on some setups (esp. headless). |
 | `MINER_LIBRARY` | `OFF` | `ON` builds `libfdcxminer` (`.dll`, `.so` or `.dylib`) instead of the program: the same miner for programs that mine themselves, through the C interface in `fdcxminer/libfdcxminer.h`. Pacing is chosen at each start there. |
 
-Lean build: `-DAPICORE=OFF`. Low-CPU build: `-DLOWCPU=ON` (experiment on your GPU — compare hashrate vs the default).
+Lean build: `-DAPICORE=OFF`.
+
+GPU pacing is chosen at every start, not at build time. By default launches run back-to-back (GPU never idles →
+max/steady hashrate, ~1 full CPU core). `--cl-low-cpu` sleeps between launches to the true profiled kernel time
+(~6% CPU) — lower CPU, but it leaves tiny idle gaps that *may* cost a little hashrate or downclock on some setups
+(esp. headless). Try both on your GPU and compare hashrate; a desktop with a monitor attached, e.g. RTX 4060 Ti,
+is the usual case for `--cl-low-cpu`.
 
 ### FDCX builds (Windows, MINGW64 shell, from the repo root)
 
-Release build for users (portable, lean, default pacing so headless and RTX 50-series keep full hashrate):
+Release build for users (portable, lean):
 
 ```bash
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"
 cmake --build build
 ```
 
-Desktop build with a monitor attached, e.g. RTX 4060 Ti (same, plus low-CPU pacing):
-
-```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DLOWCPU=ON -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"
-cmake --build build
-```
-
-Switching between them on an existing `build/` needs only the `cmake -B build ...` line again; a fresh start is
-`rm -rf build` first.
+A fresh start is `rm -rf build` first.
 
 ### FDCX build (Linux, from the repo root)
 
-Release build for users (lean, default pacing; `libstdc++` is linked statically by `CMakeLists.txt`):
+Release build for users (lean; `libstdc++` is linked statically by `CMakeLists.txt`):
 
 ```bash
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF

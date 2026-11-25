@@ -15,7 +15,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(APICORE "Build with API Server support" ON)
 option(DEVBUILD "Log developer metrics" OFF)
-option(LOWCPU "Low-CPU GPU pacing: sleep to the true (profiled) kernel time between launches (~6% CPU) instead of a back-to-back blocking read (~1 full core). Default OFF = max/steady hashrate." OFF)
 option(MINER_LIBRARY "Build libfdcxminer, a shared library with a C interface for programs that mine themselves, instead of the fdcxminer program" OFF)
 
 if(MINER_LIBRARY)
@@ -28,9 +27,6 @@ if(APICORE)
 endif()
 if(DEVBUILD)
     add_definitions(-DDEV_BUILD)
-endif()
-if(LOWCPU)
-    add_definitions(-DFDCX_LOWCPU_PACING)
 endif()
 
 # ---- dependencies: all from the system --------------------------------------

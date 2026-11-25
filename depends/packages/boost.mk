@@ -17,6 +17,8 @@ define $(package)_set_vars
   $(package)_config_opts += -DCMAKE_INSTALL_INCLUDEDIR=$(package)/include
   # CMake before 4.2 looks for Apple's install_name_tool when cross compiling for macOS, it is never used (as in qt.mk of core)
   $(package)_config_opts_darwin += -DCMAKE_INSTALL_NAME_TOOL=true
+  # Boost.Context picks its assembler files by processor; depends tells cmake only the system, the assembler gets no target
+  $(package)_config_opts_darwin += -DCMAKE_SYSTEM_PROCESSOR=$(host_arch) -DCMAKE_ASM_COMPILER_TARGET=$(host)
 endef
 
 define $(package)_config_cmds

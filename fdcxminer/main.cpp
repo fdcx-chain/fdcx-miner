@@ -39,7 +39,7 @@
 #if defined(__linux__) || defined(__APPLE__)
 #include <execinfo.h>
 #elif defined(_WIN32)
-#include <Windows.h>
+#include <windows.h>
 #endif
 
 using namespace std;

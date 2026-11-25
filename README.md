@@ -1,7 +1,7 @@
 # fdcxminer
 
 GPU miner for **FDCX** (FearDC) — implements the **FDCXHash** proof-of-work. **OpenCL** only
-(NVIDIA + AMD).
+(NVIDIA, AMD, Apple).
 
 Based on [ethminer](https://github.com/ethereum-mining/ethminer) (the Ethash GPU miner),
 reworked from Ethash to FDCXHash and pointed at a Bitcoin-style chain. See
@@ -12,7 +12,7 @@ reworked from Ethash to FDCXHash and pointed at a Bitcoin-style chain. See
 
 ## Features
 
-* OpenCL mining (NVIDIA + AMD)
+* OpenCL mining (NVIDIA, AMD, Apple Silicon)
 * On-GPU DAG generation, no DAG files on disk — FDCXHash's seed is fixed, so the dataset is
   built **once at startup** (no epochs)
 * Solo mining via Bitcoin `getblocktemplate` (`gbt://`)
@@ -23,6 +23,10 @@ reworked from Ethash to FDCXHash and pointed at a Bitcoin-style chain. See
 
 * A GPU with **≥ 6 GB VRAM** — the FDCXHash dataset is ~4.83 GB.
 * An up-to-date GPU driver, which provides the OpenCL **runtime**.
+* Linux: the release program needs **glibc 2.38** or newer (Ubuntu 24.04, Linux Mint 22, Debian 13
+  and later). On an older Linux, build it yourself with the system libraries, see
+  [COMPILE.md](COMPILE.md) "Build for your own machine".
+* macOS: Apple Silicon with macOS 14 or newer.
 
 ## Usage
 

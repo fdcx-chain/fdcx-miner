@@ -1,8 +1,13 @@
 # Changelog
 
+fdcxminer is ethminer reworked from Ethash to **FDCXHash** (the node's
+ASIC-resistant PoW) and pointed at a Bitcoin-style chain, then trimmed to a single-purpose
+OpenCL miner. Development is tracked in git until the first tagged release.
+
 Notable changes in **fdcxminer** relative to upstream **ethminer** (© the ethminer authors,
 GPL-3.0). This file records what the FDCX fork adds, changes, and removes; upstream ethminer's
 own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0).
+
 
 ## [0.20.0] - 2026-11-25
 
@@ -11,18 +16,22 @@ own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0)
 - `depends/` as in fdcx-core: release builds for Linux, Windows and macOS on Apple Silicon link only its own static Boost and jsoncpp, built from checked sources
 - macOS on Apple Silicon and Apple's OpenCL platform
 - `--cl-low-cpu`: low-CPU pacing chosen at start
+- **Bitcoin solo client** `FdcxSoloClient` (`libpoolprotocols/getblocktemplate/`):
+  `getblocktemplate`/`submitblock` over async JSON-RPC, `gbt://` scheme, `--wallet <FDCX addr>`
+  decoded in `FdcxAddress.h` (base58check P2PKH/P2SH + bech32/bech32m, main/test/regtest).
+- **Bitcoin stratum client** `FdcxStratumClient` (`libpoolprotocols/stratum/`): Stratum V1 over
+  plain TCP (subscribe/authorize/set_difficulty/notify/submit), assembles coinbase + merkle +
+  the serialized 80-byte header; connect with `stratum+tcp://<FDCX addr>@<pool>:port`.
+- **Cooperative OpenCL kernel** (`search_coop`, 4 threads/hash) — ~22 MH/s on an RTX 4060 Ti.
+  Shared solo/stratum helpers in `FdcxUtil.h`.
+- **Vendored CLI11** single header (`CLI/CLI.hpp`, MIT) — the command-line parser, no longer a
+  fetched dependency.
+- **Displays pool `client.show_message` notices** in the console (`FdcxStratumClient` previously
+  ignored them) — block-solve broadcasts and the pool's opt-in live earnings estimate ("you: … est ~X
+  FDCX/block | paid after 101 confs") now print in light yellow as `<pool> <text>`.
 
 ### Changed
 - AMD GPUs are listed with their board name
-- The Windows program links the MinGW runtime by itself
-
-## [Unreleased]
-
-Pre-release. fdcxminer is ethminer reworked from Ethash to **FDCXHash** (the node's
-ASIC-resistant PoW) and pointed at a Bitcoin-style chain, then trimmed to a single-purpose
-OpenCL miner. Development is tracked in git until the first tagged release.
-
-### Changed
 - **PoW: Ethash → FDCXHash.** Host hashing/verify now links FDCXHash from the `fdcx-hash`
   submodule, the same code as the node (single source of truth, no vendored copy); `EpochContext` holds our light cache. The OpenCL kernel
   (`libfdcxhash-cl/kernels/cl/fdcxhash.cl`) was rewritten to FDCXHash — BLAKE3 + the FishHash
@@ -43,31 +52,19 @@ OpenCL miner. Development is tracked in git until the first tagged release.
   idle gaps between launches make the driver downclock and expose an OpenCL event-status spin
   that never signals `CL_COMPLETE` on sm_120. The previous adaptive inter-launch sleep also
   ratcheted itself upward (it measured wall-clock time that included its own sleep). Back-to-back
-  costs ~1 CPU core. Optional **`-DLOWCPU=ON`** restores low-CPU pacing by sleeping ~90% of each
+  costs ~1 CPU core. The run flag **`--cl-low-cpu`** gives low-CPU pacing by sleeping ~90% of each
   kernel's *true* GPU time (from `CL_QUEUE_PROFILING` timestamps, not wall-clock, so no ratchet):
   measured ~0.6% CPU at full hashrate on an RTX 4060 Ti, but ~46% hashrate loss on a headless
   RTX 5060 Ti — so Blackwell/headless stays on the default. Removed the old `cl::Event`
   status-spin and the Win32 high-resolution-timer sleep helper from the default path.
-- **Build: plain CMake against system libraries** (C++14). Boost (system/filesystem/thread +
-  Asio), jsoncpp and OpenCL are found on the system (`find_package` / `pkg-config`);
+- **Build: plain CMake** (C++14). Boost (system/filesystem/thread + Asio), jsoncpp and OpenCL are
+  found with `find_package`, from `depends/` for release builds or from the system;
   the `fdcx-hash` submodule builds from the tree.
 - **Boost.Asio modernized** to the current API — `io_service`→`io_context`, legacy
   `io_service::strand`/`.wrap()`→`strand<>` + `bind_executor`/`post`, resolver `query`/`iterator`
   →`resolve(host, service)`/`results_type`, `address::from_string`→`make_address`, dropped
   `buffer_cast`, and `deadline_timer`→`steady_timer` (std::chrono). Builds on any **Boost ≥ 1.66**,
   including 1.9x (no upper bound).
-
-### Added
-- **Bitcoin solo client** `FdcxSoloClient` (`libpoolprotocols/getblocktemplate/`):
-  `getblocktemplate`/`submitblock` over async JSON-RPC, `gbt://` scheme, `--wallet <FDCX addr>`
-  decoded in `FdcxAddress.h` (base58check P2PKH/P2SH + bech32/bech32m, main/test/regtest).
-- **Bitcoin stratum client** `FdcxStratumClient` (`libpoolprotocols/stratum/`): Stratum V1 over
-  plain TCP (subscribe/authorize/set_difficulty/notify/submit), assembles coinbase + merkle +
-  the serialized 80-byte header; connect with `stratum+tcp://<FDCX addr>@<pool>:port`.
-- **Cooperative OpenCL kernel** (`search_coop`, 4 threads/hash) — ~22 MH/s on an RTX 4060 Ti.
-  Shared solo/stratum helpers in `FdcxUtil.h`.
-- **Vendored CLI11** single header (`CLI/CLI.hpp`, MIT) — the command-line parser, no longer a
-  fetched dependency.
 
 ### Removed
 - **CUDA backend** (`libethash-cuda`) — `nvcc` requires MSVC on Windows, incompatible with the
@@ -95,8 +92,7 @@ OpenCL miner. Development is tracked in git until the first tagged release.
   `BuildInfo.h.in` (`ETH_PROJECT_VERSION`/`ETH_BUILD_*`) dropped; `Guards.h` `__eth_l`→`__dev_l`.
 - **The bundled package manager** — Hunter + the cable CMake toolkit (`cmake/cable/`,
   `cmake/Hunter/`, `HunterGate`, the from-source Boost build and its b2/GCC `project-config.jam`
-  patch) and cable's git-stamped build-info. The miner builds with plain CMake against system
-  libraries; the build-info header is a simple `configure_file` (version + build environment).
+  patch) and cable's git-stamped build-info. The miner builds with plain CMake; the build-info header is a simple `configure_file` (version + build environment).
 - **Dev/CI cruft:** `.bumpversion.cfg` (auto-version tool; we version manually),
   `scripts/testpools.bash` (Ethereum-pool tester carrying third-party donation wallets), and the
   upstream `CODEOWNERS`.
@@ -104,22 +100,15 @@ OpenCL miner. Development is tracked in git until the first tagged release.
   `README-ETHMINER.md` and `CHANGELOG-ETHMINER.md` (folded into `README.md` + this file); and the
   unused `.clang-format`/`.clang-tidy`.
 
-### Added (later)
-- **Displays pool `client.show_message` notices** in the console (`FdcxStratumClient` previously
-  ignored them) — block-solve broadcasts and the pool's opt-in live earnings estimate ("you: … est ~X
-  FDCX/block | paid after 101 confs") now print in light yellow as `<pool> <text>`.
-
 ### Fixed
 - **Blackwell (RTX 50-series / sm_120) — miner was unusable.** On an RTX 5060 Ti the kernel and
   DAG built fine but the search hung after a launch or two (0 h, GPU idle, Ctrl-C spun at 100%
   CPU and never exited). Root cause was the inter-launch pacing leaving the GPU idle (see the
   pacing entry above); the back-to-back rewrite gives a steady **34.5 MH/s** and clean Ctrl-C.
-- **Static Windows build.** `-DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"`
-  now produces a self-contained `.exe` (no `libgcc_s_seh-1.dll` / `libstdc++-6.dll` /
-  `libwinpthread-1.dll` needed on machines without MSYS2; only the driver's `OpenCL.dll`). Fixed a
-  static-link ordering error: `apicore` now declares its Winsock libraries (`mswsock`, `ws2_32`),
-  which the Boost.Asio IOCP acceptor needs, so `APICORE=ON` links under `-static`. See
-  `COMPILE.md` → "Portable Windows build".
+- **Static Windows build.** The `.exe` and the DLL link the MinGW runtime statically
+  (`fdcxminer/CMakeLists.txt`), so machines without MSYS2 need only the driver's `OpenCL.dll`.
+  Fixed a static-link ordering error: `apicore` now declares its Winsock libraries (`mswsock`,
+  `ws2_32`), which the Boost.Asio IOCP acceptor needs, so `APICORE=ON` links under `-static`.
 - **Solo mining, blocks 1-16.** The getblocktemplate client writes the coinbase height as the node
   does (`OP_1`…`OP_16` for heights 1-16); the plain number push made those blocks `bad-cb-height`
   now that BIP34 is active from block 1.

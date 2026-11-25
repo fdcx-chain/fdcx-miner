@@ -37,7 +37,8 @@ endif()
 target_link_libraries(${EXECUTABLE} PRIVATE core poolprotocols devcore Boost::system Boost::thread)
 
 if(MINGW)
-	target_link_options(${EXECUTABLE} PRIVATE -Wl,--allow-multiple-definition)
+	# one file without MinGW runtime libraries next to it
+	target_link_options(${EXECUTABLE} PRIVATE -Wl,--allow-multiple-definition -static -static-libgcc -static-libstdc++)
 endif()
 if(WIN32)
 	target_link_libraries(${EXECUTABLE} PRIVATE ws2_32 mswsock)

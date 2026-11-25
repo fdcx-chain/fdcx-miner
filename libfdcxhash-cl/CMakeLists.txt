@@ -20,14 +20,18 @@ set(SOURCES
 	${CMAKE_CURRENT_BINARY_DIR}/fdcxhash_cl.h
 )
 
-find_package(OpenCL REQUIRED)
-
 include_directories(${CMAKE_CURRENT_BINARY_DIR})
 include_directories(..)
 
 add_library(fdcxhash-cl ${SOURCES})
 target_link_libraries(fdcxhash-cl PUBLIC core)
-target_link_libraries(fdcxhash-cl PRIVATE OpenCL::OpenCL)
+if(APPLE)
+	# OpenCL framework of the macOS SDK
+	target_link_libraries(fdcxhash-cl PRIVATE "-framework OpenCL")
+else()
+	find_package(OpenCL REQUIRED)
+	target_link_libraries(fdcxhash-cl PRIVATE OpenCL::OpenCL)
+endif()
 target_link_libraries(fdcxhash-cl PRIVATE Boost::filesystem Boost::thread)
 if(WIN32)
 	# timeBeginPeriod/timeEndPeriod (1 ms timer resolution) in CLMiner::workLoop

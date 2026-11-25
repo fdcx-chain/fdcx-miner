@@ -4,6 +4,18 @@ Notable changes in **fdcxminer** relative to upstream **ethminer** (© the ethmi
 GPL-3.0). This file records what the FDCX fork adds, changes, and removes; upstream ethminer's
 own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0).
 
+## [0.20.0] - 2026-11-25
+
+### Added
+- Library form of the miner: `-DMINER_LIBRARY=ON` builds `libfdcxminer` with a C interface (`fdcxminer/libfdcxminer.h`) for programs that mine themselves
+- `depends/` as in fdcx-core: release builds for Linux, Windows and macOS on Apple Silicon link only its own static Boost and jsoncpp, built from checked sources
+- macOS on Apple Silicon and Apple's OpenCL platform
+- `--cl-low-cpu`: low-CPU pacing chosen at start
+
+### Changed
+- AMD GPUs are listed with their board name
+- The Windows program links the MinGW runtime by itself
+
 ## [Unreleased]
 
 Pre-release. fdcxminer is ethminer reworked from Ethash to **FDCXHash** (the node's

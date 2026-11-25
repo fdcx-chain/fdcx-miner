@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(fdcxminer VERSION 0.19.0 LANGUAGES CXX C)
+project(fdcxminer VERSION 0.20.0 LANGUAGES CXX C)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 
@@ -29,14 +29,16 @@ if(DEVBUILD)
     add_definitions(-DDEV_BUILD)
 endif()
 
-# ---- dependencies: all from the system --------------------------------------
+# ---- dependencies -------------------------------------------------------------
+# Release builds take Boost, jsoncpp and the OpenCL headers and loader from depends
+# (--toolchain depends/<host>/toolchain.cmake), which holds them as static libraries only;
+# without the toolchain they come from the system.
 find_package(Boost CONFIG REQUIRED COMPONENTS system filesystem thread)
+find_package(jsoncpp CONFIG REQUIRED)
+set(JSONCPP_LIBRARIES JsonCpp::JsonCpp)
 
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(JSONCPP REQUIRED jsoncpp)
-
-# CLI11 is vendored as a single header (CLI/CLI.hpp); OpenCL comes from the system
-# (found in libfdcxhash-cl). FDCXHash (the PoW) is built from the fdcx-hash submodule.
+# CLI11 is vendored as a single header (CLI/CLI.hpp); OpenCL is found in libfdcxhash-cl.
+# FDCXHash (the PoW) is built from the fdcx-hash submodule.
 
 message("----------------------------------------------------------------------------")
 message("-- CMake ${CMAKE_VERSION}")
@@ -57,10 +59,6 @@ endif()
 # Generate the build-info header (version + build environment).
 configure_file(fdcxminer/buildinfo.h.in ${CMAKE_BINARY_DIR}/gen/fdcxminer/buildinfo.h @ONLY)
 include_directories(${CMAKE_BINARY_DIR}/gen)
-
-# jsoncpp headers available to all sources; libraries linked per target below.
-include_directories(${JSONCPP_INCLUDE_DIRS})
-link_directories(${JSONCPP_LIBRARY_DIRS})
 
 if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/fdcx-hash/CMakeLists.txt)
     message(FATAL_ERROR "fdcx-hash submodule is missing: run git submodule update --init")

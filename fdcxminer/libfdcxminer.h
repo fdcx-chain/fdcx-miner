@@ -59,7 +59,7 @@ typedef struct
 typedef void(FDCXMINER_CALL* fdcxminer_log_t)(const char* line);
 
 FDCXMINER_EXPORT int FDCXMINER_CALL fdcxminer_api(void); /* FDCXMINER_API_VERSION */
-FDCXMINER_EXPORT const char* FDCXMINER_CALL fdcxminer_version(void); /* version of fdcxminer, like 0.19.0 */
+FDCXMINER_EXPORT const char* FDCXMINER_CALL fdcxminer_version(void); /* version of fdcxminer, like 0.20.0 */
 
 /* Where log lines go, NULL drops them. Set it before fdcxminer_start. */
 FDCXMINER_EXPORT void FDCXMINER_CALL fdcxminer_set_log(fdcxminer_log_t log);

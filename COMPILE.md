@@ -1,76 +1,99 @@
 # Building fdcxminer
 
-The miner runs where the GPU is. It builds on **Linux** and **Windows**; both use CMake.
-Requires a GPU with **≥ 6 GB VRAM** to run (the FDCXHash dataset is ~4.83 GB).
-GPU mining is **OpenCL** (NVIDIA + AMD). CUDA was dropped (nvcc requires MSVC on Windows,
-not the MSYS2/GCC toolchain the miner is built with).
+The miner runs where the GPU is. Release builds for **Linux**, **Windows** and **macOS (Apple Silicon)**
+are made on Linux with `depends/`, the way fdcx-core builds: `depends` downloads Boost, jsoncpp and the
+OpenCL headers and loader, checks each file against its sha256, builds them as static libraries and writes
+a CMake toolchain file. The miner links only those, so the program and the library need nothing of them
+on the user's system.
 
-## Toolchain
+Requires a GPU with **≥ 6 GB VRAM** to run (the FDCXHash dataset is ~4.83 GB), or a Mac with Apple Silicon.
+GPU mining is **OpenCL** (NVIDIA, AMD, Apple). **CLI11** is vendored as a single header (`CLI/CLI.hpp`),
+the OpenCL C++ bindings as `libfdcxhash-cl/CL/cl2.hpp`. FDCXHash (the PoW) is the `fdcx-hash`
+submodule, built from the tree: clone with `git clone --recursive https://github.com/fdcx-chain/fdcx-miner.git`,
+or run `git submodule update --init` in an existing clone.
 
-| | Linux | Windows (MSYS2 MinGW-w64) |
-| --- | --- | --- |
-| Compiler | GCC ≥ 11 or Clang ≥ 14 | MSYS2 mingw-w64 GCC |
-| Build tool | CMake ≥ 3.16 + Ninja/Make | CMake + Ninja |
-| Runtime OpenCL | GPU driver's ICD | GPU driver (`System32\OpenCL.dll`) |
+## Hosts
 
-The GPU driver provides the OpenCL **runtime**; the packages below supply the build-time
-libraries + headers.
+| Runs on | `HOST` | Compiler | OpenCL at run time |
+| --- | --- | --- | --- |
+| Linux x86_64 | (none, the build system) | GCC | GPU driver's `libOpenCL.so.1` |
+| Windows x86_64 | `x86_64-w64-mingw32` | mingw-w64 GCC (posix) | GPU driver's `System32\OpenCL.dll` |
+| macOS arm64 | `arm64-apple-darwin` | Clang + lld, Xcode SDK | system OpenCL framework |
 
-## Dependencies
+The OpenCL loader in `depends` is used only for linking; the miner loads the driver's at run time.
+The OpenCL kernel is built into the program and the library, no other file goes along.
 
-All build dependencies come from the **system** — there is no bundled package manager. They are
-Boost (system, filesystem, thread + header-only Asio), jsoncpp, and OpenCL. **CLI11** is vendored
-as a single header (`CLI/CLI.hpp`), so there is nothing to install for it. FDCXHash (the PoW)
-is the `fdcx-hash` submodule, built from the tree: clone with
-`git clone --recursive https://github.com/fdcx-chain/fdcx-miner.git`, or run `git submodule update --init`
-in an existing clone.
+## Build system (Debian/Ubuntu)
 
-The networking uses the current Boost.Asio API (`io_context`, `make_address`,
-`resolve(host, service)`, strand `bind_executor`), so any **Boost ≥ 1.66** works — including
-the latest (1.9x).
-
-**Linux (Debian/Ubuntu):**
 ```bash
-sudo apt install build-essential cmake ninja-build pkg-config \
-                 libboost-dev libboost-system-dev libboost-filesystem-dev libboost-thread-dev \
-                 libjsoncpp-dev ocl-icd-opencl-dev opencl-headers
+sudo apt install build-essential cmake curl make patch ninja-build
 ```
 
-**Windows — MSYS2 MINGW64 shell** (https://www.msys2.org):
+Windows:
+
 ```bash
-pacman -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja \
-                   mingw-w64-x86_64-pkgconf mingw-w64-x86_64-boost mingw-w64-x86_64-jsoncpp \
-                   mingw-w64-x86_64-opencl-icd mingw-w64-x86_64-opencl-headers
+sudo apt install g++-mingw-w64-x86-64-posix
 ```
+
+macOS: Clang 18 or later, plus the macOS SDK. Extract the SDK as fdcx-core's
+`contrib/macdeploy/README.md` "SDK Extraction" shows and put the extracted folder into `depends/SDKs/`
+(the folder name `depends/hosts/darwin.mk` expects). Apple Silicon runs only signed programs, the
+build is signed afterwards with `rcodesign sign <file>` (ad-hoc without a certificate).
+
+```bash
+sudo apt install clang lld llvm zip
+```
+
+The Linux program and library need the glibc of the build system or a newer one, so they are built
+on the oldest Linux they should run on.
 
 ## Build
 
-Same commands on both platforms (run in the MINGW64 shell on Windows):
+From the repo root. `depends` once per host (again after a package changes), then CMake with its
+toolchain file. Linux:
 
 ```bash
-cd fdcx-miner
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+make -C depends -j$(nproc)
+cmake -B build --toolchain depends/x86_64-pc-linux-gnu/toolchain.cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF
 cmake --build build
 ```
 
-The binary is `build/fdcxminer/fdcxminer` (`.exe` on Windows).
-
-### Portable Windows build (no missing-DLL errors)
-
-A default MinGW build links the runtime dynamically, so the `.exe` needs
-`libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll` (and any dynamic
-Boost/jsoncpp) present on the target — a machine without MSYS2 fails with
-"libgcc_s_seh-1.dll was not found". Statically link the runtime so the `.exe` is
-self-contained and shippable:
+Windows:
 
 ```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"
-cmake --build build
+make -C depends HOST=x86_64-w64-mingw32 -j$(nproc)
+cmake -B build/win --toolchain depends/x86_64-w64-mingw32/toolchain.cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF
+cmake --build build/win
 ```
 
-Then only `OpenCL.dll` is needed at runtime, and that ships with the GPU driver
-(`System32\OpenCL.dll`). Copy the `.exe` alongside its `.cl` kernel.
+macOS:
+
+```bash
+make -C depends HOST=arm64-apple-darwin -j$(nproc)
+cmake -B build/mac --toolchain depends/arm64-apple-darwin/toolchain.cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF
+cmake --build build/mac
+rcodesign sign build/mac/fdcxminer/fdcxminer
+```
+
+The program is `fdcxminer/fdcxminer` (`.exe` on Windows) in the build folder. A fresh start is
+`rm -rf build` first; `make -C depends clean` removes the built packages, the downloaded sources stay.
+
+On Windows the MinGW runtime is linked into the `.exe` and the DLL by `fdcxminer/CMakeLists.txt`, on
+Linux `libstdc++` and `libgcc` by `CMakeLists.txt`.
+
+### Library build (libfdcxminer)
+
+The same miner as a shared library for programs that mine themselves, through the C interface in
+`fdcxminer/libfdcxminer.h`: the same lines with `-DMINER_LIBRARY=ON` and their own folder, for example
+
+```bash
+cmake -B build/lib --toolchain depends/x86_64-pc-linux-gnu/toolchain.cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DMINER_LIBRARY=ON
+cmake --build build/lib
+```
+
+Results: `libfdcxminer.so`, `libfdcxminer.dll` (folders `build/win-lib`, toolchain of
+`x86_64-w64-mingw32`) and `libfdcxminer.dylib` (`build/mac-lib`, `arm64-apple-darwin`, signed with
+`rcodesign sign`), each in `fdcxminer/` of its build folder.
 
 ### Build options (CMake `-D…`)
 
@@ -88,48 +111,31 @@ max/steady hashrate, ~1 full CPU core). `--cl-low-cpu` sleeps between launches t
 (esp. headless). Try both on your GPU and compare hashrate; a desktop with a monitor attached, e.g. RTX 4060 Ti,
 is the usual case for `--cl-low-cpu`.
 
-### FDCX builds (Windows, MINGW64 shell, from the repo root)
+### Build for your own machine (system libraries)
 
-Release build for users (portable, lean):
+Without the toolchain file CMake takes Boost, jsoncpp and OpenCL from the system, for a miner that
+runs where it was built. Linux (Debian/Ubuntu):
 
 ```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DCMAKE_EXE_LINKER_FLAGS="-static -static-libgcc -static-libstdc++"
+sudo apt install build-essential cmake ninja-build \
+                 libboost-dev libboost-system-dev libboost-filesystem-dev libboost-thread-dev \
+                 libjsoncpp-dev ocl-icd-opencl-dev opencl-headers
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-A fresh start is `rm -rf build` first.
-
-### FDCX build (Linux, from the repo root)
-
-Release build for users (lean; `libstdc++` is linked statically by `CMakeLists.txt`):
+Windows, MSYS2 MINGW64 shell (https://www.msys2.org), the program then runs from that shell:
 
 ```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF
+pacman -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja \
+                   mingw-w64-x86_64-boost mingw-w64-x86_64-jsoncpp \
+                   mingw-w64-x86_64-opencl-icd mingw-w64-x86_64-opencl-headers
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
 
-### Library build (libfdcxminer, from the repo root)
-
-The same miner as a shared library for programs that mine themselves, through the C interface in
-`fdcxminer/libfdcxminer.h`. It goes to its own folder under `build/`, so it never mixes with the program build.
-
-Windows (MINGW64 shell; the MinGW runtime is linked into the DLL by `fdcxminer/CMakeLists.txt`):
-
-```bash
-cmake -B build/lib -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DMINER_LIBRARY=ON
-cmake --build build/lib
-```
-
-Result: `build/lib/fdcxminer/libfdcxminer.dll`, it needs only Windows DLLs and the driver's `OpenCL.dll`.
-
-Linux (`libstdc++` and `libgcc` are linked statically by `CMakeLists.txt`):
-
-```bash
-cmake -B build/lib -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DMINER_LIBRARY=ON
-cmake --build build/lib
-```
-
-Result: `build/lib/fdcxminer/libfdcxminer.so`.
+The networking uses the current Boost.Asio API (`io_context`, `make_address`,
+`resolve(host, service)`, strand `bind_executor`), so any **Boost ≥ 1.66** works.
 
 ## Run
 

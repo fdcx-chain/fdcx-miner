@@ -19,6 +19,14 @@ if(MINER_LIBRARY)
 	if(WIN32)
 		target_link_libraries(${LIBRARY} PRIVATE ws2_32 mswsock)
 	endif()
+	if(UNIX AND NOT APPLE)
+		# Only the C interface is exported: the linked-in libstdc++, Boost and miner parts stay
+		# inside and bind to themselves, the program loading the library may have the system
+		# libstdc++ loaded already.
+		set(MAP ${CMAKE_CURRENT_SOURCE_DIR}/libfdcxminer.map)
+		target_link_options(${LIBRARY} PRIVATE -Wl,--version-script=${MAP})
+		set_target_properties(${LIBRARY} PROPERTIES LINK_DEPENDS ${MAP})
+	endif()
 
 	include(GNUInstallDirs)
 	install(TARGETS ${LIBRARY} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

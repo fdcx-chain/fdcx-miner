@@ -1,0 +1,8 @@
+/* Symbols libfdcxminer.so exports: only the C interface of libfdcxminer.h. Everything else,
+   including the linked-in libstdc++, Boost and miner parts, stays inside the library. */
+{
+    global:
+        fdcxminer_*;
+    local:
+        *;
+};

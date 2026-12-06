@@ -1,5 +1,5 @@
 /*
-    fdcxhash.cl - FDCXHash (FishHash + BLAKE3, Bitcoin 80-byte header) OpenCL kernels.
+    fdcxhash.cl - FDCXHash (Bitcoin 80-byte header) OpenCL kernels.
     Part of fdcx-miner (GPL-3.0), FearDC 2026.
 
     Correctness-first port: 1 work-item = 1 hash (search) / 1 dataset item (DAG gen).

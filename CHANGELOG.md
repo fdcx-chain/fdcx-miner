@@ -34,9 +34,9 @@ own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0)
 - AMD GPUs are listed with their board name
 - **PoW: Ethash → FDCXHash.** Host hashing/verify now links FDCXHash from the `fdcx-hash`
   submodule, the same code as the node (single source of truth, no vendored copy); `EpochContext` holds our light cache. The OpenCL kernel
-  (`libfdcxhash-cl/kernels/cl/fdcxhash.cl`) was rewritten to FDCXHash — BLAKE3 + the FishHash
-  mix + on-GPU DAG generation — and is GPU-vs-CPU **bit-exact** (KAT). Our seed is fixed, so the
-  ~4.83 GB DAG is built **once at startup** (no Ethash epochs).
+  (`libfdcxhash-cl/kernels/cl/fdcxhash.cl`) was rewritten to FDCXHash with on-GPU DAG generation
+  and is GPU-vs-CPU **bit-exact** (KAT). The ~4.83 GB DAG never changes, so it is built **once at
+  startup** (no Ethash epochs).
 - **Work model widened** from a 32-byte Ethash work-hash to the **80-byte Bitcoin header**;
   boundary = 256-bit target. The GPU filters on the top 64 bits and the host re-hashes with
   `FDCXHash::hash` for the full 256-bit target check before submitting.
@@ -72,9 +72,9 @@ own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0)
   FDCXHash-adapted.
 - **Ethereum pool clients** `EthStratumClient` + `EthGetworkClient`, replaced by the Bitcoin
   solo/stratum clients above.
-- **Reference/scaffolding:** the `fish-hash-miner/` OpenCL reference (unlicensed, study-only),
-  the KawPow fallback base `src/fdcx-miner-kawpow/`, and the `fdcxhash-cl-test/` KAT harness +
-  standalone `solo_miner.cpp` (their kernel/logic graduated into the miner).
+- **Reference/scaffolding:** the KawPow fallback base `src/fdcx-miner-kawpow/` and the
+  `fdcxhash-cl-test/` KAT harness + standalone `solo_miner.cpp` (their kernel/logic graduated
+  into the miner).
 - **Prebuilt AMD binary kernels** (`kernels/bin/*.bin`, `kernels/isa/`, its `Makefile`/`README`/
   `LICENSE`) + the CLMiner binary-kernel load path + the `BINKERN` option/`-DBIN_KERN` define +
   the now-dead `noBinary`/`noExit` settings and `--cl-nobin`/`--cl-noexit` flags — all stale

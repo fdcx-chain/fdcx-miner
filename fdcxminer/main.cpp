@@ -973,9 +973,9 @@ public:
                  << endl
                  << "    you need to further escape those backticks with backslash." << endl
                  << endl
-                 << "    Example : -P stratum+tcp://\\`account.121\\`.miner1:x@pool.feardc.net:5555"
+                 << "    Example : -P stratum+tcp://\\`account.121\\`.miner1:x@pool.feardc.net:3330"
                  << endl
-                 << "    Example : -P stratum+tcp://account%2e121.miner1:x@pool.feardc.net:5555" << endl
+                 << "    Example : -P stratum+tcp://account%2e121.miner1:x@pool.feardc.net:3330" << endl
                  << "    (In Windows backslashes are not needed)" << endl
                  << endl
                  << endl

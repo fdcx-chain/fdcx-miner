@@ -7,7 +7,7 @@ Based on [ethminer](https://github.com/ethereum-mining/ethminer) (the Ethash GPU
 reworked from Ethash to FDCXHash and pointed at a Bitcoin-style chain. See
 [Credits](#credits--based-on).
 
-> Status: testnet — mines FDCX blocks solo (`gbt://`) and via pool (`stratum+tcp://`).
+> Status: mainnet since 2026-12-06 — mines FDCX blocks solo (`gbt://`) and via pool (`stratum+tcp://`).
 > Under active development.
 
 ## Features

@@ -7,6 +7,7 @@ against the sha256 in `packages/<name>.mk`, builds it as a static library and wr
 [packages.md](packages.md) for how to add packages; [COMPILE.md](../COMPILE.md) has the build lines.
 
     make                              # Linux, the build system itself
+    make HOST=aarch64-linux-gnu       # Linux ARM64 cross-build
     make HOST=x86_64-w64-mingw32      # Windows
     make HOST=arm64-apple-darwin      # macOS on Apple Silicon (macOS SDK in SDKs/)
 

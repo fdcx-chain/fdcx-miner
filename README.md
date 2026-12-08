@@ -58,8 +58,8 @@ fdcxminer -G -P gbt://user:pass@127.0.0.1:13328 --wallet <tfdcx1 address>
 
 ## Build
 
-See [COMPILE.md](COMPILE.md): release builds for Linux, Windows and macOS with `depends/` on Linux,
-and builds for your own machine with system libraries.
+See [COMPILE.md](COMPILE.md) for release builds for Linux (x86_64 and ARM64), Windows and macOS
+with `depends/` on Linux, and native builds with system libraries.
 
 ## License
 

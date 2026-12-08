@@ -17,6 +17,7 @@ or run `git submodule update --init` in an existing clone.
 | Runs on | `HOST` | Compiler | OpenCL at run time |
 | --- | --- | --- | --- |
 | Linux x86_64 | (none, the build system) | GCC | GPU driver's `libOpenCL.so.1` |
+| Linux ARM64 | `aarch64-linux-gnu` for cross-builds | GCC | GPU driver's ARM64 `libOpenCL.so.1` |
 | Windows x86_64 | `x86_64-w64-mingw32` | mingw-w64 GCC (posix) | GPU driver's `System32\OpenCL.dll` |
 | macOS arm64 | `arm64-apple-darwin` | Clang + lld, Xcode SDK | system OpenCL framework |
 
@@ -27,6 +28,12 @@ The OpenCL kernel is built into the program and the library, no other file goes 
 
 ```bash
 sudo apt install build-essential cmake curl make patch ninja-build
+```
+
+To cross-compile for Linux ARM64 from Debian or Ubuntu on x86_64, install the cross-compiler:
+
+```bash
+sudo apt install g++-aarch64-linux-gnu
 ```
 
 Windows:
@@ -44,18 +51,27 @@ build is signed afterwards with `rcodesign sign <file>` (ad-hoc without a certif
 sudo apt install clang lld llvm zip
 ```
 
-The Linux program and library need the glibc of the build system or a newer one, so they are built
-on the oldest Linux they should run on.
+For compatibility with older Linux distributions, build against their glibc. Native builds use
+the build system's glibc. Cross-builds use the glibc from the target toolchain.
 
 ## Build
 
 From the repo root. `depends` once per host (again after a package changes), then CMake with its
-toolchain file. Linux:
+toolchain file. Native Linux (x86_64 or ARM64):
 
 ```bash
+linux_host=$(cd depends && ./config.guess)
 make -C depends -j$(nproc)
-cmake -B build --toolchain depends/x86_64-pc-linux-gnu/toolchain.cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF
+cmake -B build --toolchain "depends/$linux_host/toolchain.cmake" -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF
 cmake --build build
+```
+
+Cross-compile for Linux ARM64:
+
+```bash
+make -C depends HOST=aarch64-linux-gnu -j$(nproc)
+cmake -B build/linux-arm64 --toolchain depends/aarch64-linux-gnu/toolchain.cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF
+cmake --build build/linux-arm64
 ```
 
 Windows:
@@ -84,12 +100,17 @@ Linux `libstdc++` and `libgcc` by `CMakeLists.txt`.
 ### Library build (libfdcxminer)
 
 The same miner as a shared library for programs that mine themselves, through the C interface in
-`fdcxminer/libfdcxminer.h`: the same lines with `-DMINER_LIBRARY=ON` and their own folder, for example
+`fdcxminer/libfdcxminer.h`. After building dependencies, use `-DMINER_LIBRARY=ON` and a separate build
+folder. For native Linux:
 
 ```bash
-cmake -B build/lib --toolchain depends/x86_64-pc-linux-gnu/toolchain.cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DMINER_LIBRARY=ON
+linux_host=$(cd depends && ./config.guess)
+cmake -B build/lib --toolchain "depends/$linux_host/toolchain.cmake" -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF -DMINER_LIBRARY=ON
 cmake --build build/lib
 ```
+
+For the Linux ARM64 cross-build of the library, use the `aarch64-linux-gnu` toolchain from above
+and a separate folder such as `build/linux-arm64-lib`.
 
 Results: `libfdcxminer.so`, `libfdcxminer.dll` (folders `build/win-lib`, toolchain of
 `x86_64-w64-mingw32`) and `libfdcxminer.dylib` (`build/mac-lib`, `arm64-apple-darwin`, signed with

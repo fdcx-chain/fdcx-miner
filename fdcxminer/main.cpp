@@ -398,6 +398,10 @@ public:
             for (size_t i = 0; i < pools.size(); i++)
             {
                 std::string url = pools.at(i);
+                // -P takes the next word even when it is an option, and any plain words after it
+                if (url != "exit" && (url.empty() || url[0] == '-' || url.find("://") == std::string::npos))
+                    throw std::invalid_argument("-P needs a pool URL right after it, not \"" + url +
+                                                "\" (fdcxminer -H con shows the forms)");
                 if (url == "exit")
                 {
                     if (i == 0)
@@ -553,22 +557,23 @@ public:
         {
             for (auto index : m_CLSettings.devices)
             {
-                if (index < m_DevicesCollection.size())
-                {
-                    auto it = m_DevicesCollection.begin();
-                    std::advance(it, index);
-                    if (!it->second.clDetected)
-                        throw std::runtime_error("Can't OpenCL subscribe a non-OpenCL device.");
-                    if (it->second.subscriptionType != DeviceSubscriptionTypeEnum::None)
-                        throw std::runtime_error(
-                            "Can't OpenCL subscribe a CUDA subscribed device.");
-                    it->second.subscriptionType = DeviceSubscriptionTypeEnum::OpenCL;
-                }
+                if (index >= m_DevicesCollection.size())
+                    throw std::runtime_error("--cl-devices " + std::to_string(index) +
+                                             ": no card with this Id, see --list-devices");
+                auto it = m_DevicesCollection.begin();
+                std::advance(it, index);
+                if (!it->second.clDetected)
+                    throw std::runtime_error("Can't OpenCL subscribe a non-OpenCL device.");
+                if (it->second.subscriptionType != DeviceSubscriptionTypeEnum::None)
+                    throw std::runtime_error(
+                        "Can't OpenCL subscribe a CUDA subscribed device.");
+                it->second.subscriptionType = DeviceSubscriptionTypeEnum::OpenCL;
             }
         }
 
 
         // Subscribe all detected devices
+        unsigned skippedIntegrated = 0;
         if (!m_CLSettings.devices.size() &&
             (m_minerType == MinerType::CL || m_minerType == MinerType::Mixed))
         {
@@ -580,7 +585,10 @@ public:
                 // Auto-selection skips integrated GPUs (useless for FDCXHash); an explicit
                 // --opencl-devices list overrides this and subscribes them anyway.
                 if (it->second.clDeviceIntegrated)
+                {
+                    skippedIntegrated++;
                     continue;
+                }
                 it->second.subscriptionType = DeviceSubscriptionTypeEnum::OpenCL;
             }
         }
@@ -593,6 +601,11 @@ public:
         }
 
         // If no OpenCL and/or CUDA devices subscribed then throw error
+        if (!subscribedDevices && skippedIntegrated)
+            throw std::runtime_error(
+                "No mining device selected: " + std::to_string(skippedIntegrated) +
+                " built-in GPU(s) skipped, they share memory with the processor. To mine on one "
+                "anyway, name it: --cl-devices <Id> from --list-devices");
         if (!subscribedDevices)
             throw std::runtime_error("No mining device selected. Aborting ...");
 

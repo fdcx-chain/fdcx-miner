@@ -19,6 +19,8 @@ own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0)
 ### Fixed
 - `--cl-global-work` sets the work size multiplier again (1 to 1048576)
 - `-U` stops with a message that fdcxminer mines with OpenCL only
+- `-P` followed by an option or a word that is no URL stops with a message instead of taking it as a pool
+- `--cl-devices` with a number that has no card stops with a message; when only built-in graphics were found, the message says so and names `--cl-devices`
 - Help texts: `--tstop` pauses and `--tstart` resumes, `--HWMON` default 1, `--wallet` in `--help`, no CUDA, TLS or hash rate report options
 
 

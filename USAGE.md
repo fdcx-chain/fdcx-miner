@@ -33,7 +33,7 @@ Every rig can use the same address: the pool adds them up and pays the address.
 
 | Option | What it does |
 | --- | --- |
-| `-P, --pool <url>` | Where to mine. `stratum+tcp://<address>[.<rig>]@<host>:<port>` for a pool, `gbt://<user>:<password>@<host>:<port>` for solo against your own node. Stratum is plain TCP; encrypted schemes are refused. More `-P` are fail-over connections, tried in order; `-P exit` as the last one stops the miner instead of starting over. |
+| `-P, --pool <url>` | Where to mine, the URL right after `-P` (other options go before `-P` or after the URL). `stratum+tcp://<address>[.<rig>]@<host>:<port>` for a pool, `gbt://<user>:<password>@<host>:<port>` for solo against your own node. Stratum is plain TCP; encrypted schemes are refused. More `-P` are fail-over connections, tried in order; `-P exit` as the last one stops the miner instead of starting over. |
 | `--wallet <address>` | Solo (`gbt://`) only: the FDCX address the block reward pays to. |
 | `--failover-timeout <minutes>` | Go back to the first `-P` after this many minutes on a fail-over one. Default 0: stay. |
 | `--farm-retries <n>` | Reconnects to the same connection before the next `-P`. Default 3. |
@@ -50,7 +50,7 @@ A user, rig name or password with any of `. : @ # ?` in it must be URL-encoded (
 | Option | What it does |
 | --- | --- |
 | `--list-devices` | List the cards with their numbers and memory, then quit. |
-| `--cl-devices <n> [<n> ...]` | Mine only on these cards, numbers from `--list-devices`, e.g. `--cl-devices 0 2`. Built-in graphics are used too when named here. |
+| `--cl-devices <n> [<n> ...]` | Mine only on these cards, numbers from `--list-devices`, e.g. `--cl-devices 0 2`. Without it built-in graphics are skipped, as they share memory with the processor; named here they mine too. A number with no card stops the miner. |
 | `--cl-local-work <64\|128\|256>` | Work group size of the kernel. Default 128. |
 | `--cl-global-work <n>` | Work items per kernel run are this times `--cl-local-work`, 1 to 1048576. Default 65536. |
 | `--cl-low-cpu` | Sleep while the card works instead of waiting on it: about 6% of one processor core instead of a whole core, the hash rate can drop a little. |

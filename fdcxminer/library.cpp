@@ -286,15 +286,26 @@ FDCXMINER_EXPORT int FDCXMINER_CALL fdcxminer_start(
                 it->second.subscriptionType = DeviceSubscriptionTypeEnum::OpenCL;
             }
         }
-        else
+        unsigned skippedIntegrated = 0;
+        if (list.empty())
         {
             for (auto& it : s_devices)
-                if (it.second.clDetected && !it.second.clDeviceIntegrated)
+            {
+                if (!it.second.clDetected)
+                    continue;
+                if (it.second.clDeviceIntegrated)
                 {
-                    it.second.subscriptionType = DeviceSubscriptionTypeEnum::OpenCL;
-                    subscribed++;
+                    skippedIntegrated++;
+                    continue;
                 }
+                it.second.subscriptionType = DeviceSubscriptionTypeEnum::OpenCL;
+                subscribed++;
+            }
         }
+        if (!subscribed && skippedIntegrated)
+            throw runtime_error("No mining device selected: " + to_string(skippedIntegrated) +
+                                " built-in GPU(s) skipped, they share memory with the processor; "
+                                "name one by its index to mine on it anyway");
         if (!subscribed)
             throw runtime_error("No mining device selected");
 

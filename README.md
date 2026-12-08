@@ -23,7 +23,7 @@ reworked from Ethash to FDCXHash and pointed at a Bitcoin-style chain. See
 
 * A GPU with **≥ 6 GB VRAM** — the FDCXHash dataset is ~4.83 GB.
 * An up-to-date GPU driver, which provides the OpenCL **runtime**.
-* Linux: the release program needs **glibc 2.38** or newer (Ubuntu 24.04, Linux Mint 22, Debian 13
+* Linux (x86_64 or arm64): the release program needs **glibc 2.38** or newer (Ubuntu 24.04, Linux Mint 22, Debian 13
   and later). On an older Linux, build it yourself with the system libraries, see
   [COMPILE.md](COMPILE.md) "Build for your own machine".
 * macOS: Apple Silicon with macOS 14 or newer.
@@ -37,6 +37,7 @@ fdcxminer --help
 ```
 
 `fdcxminer -H con` lists the connection-URL forms; `-H cl` lists the OpenCL device options.
+[USAGE.md](USAGE.md) lists every option with what it does.
 
 ```sh
 # Pool: mine via the FDCX pool (your fdcx1 address is your pool username)
@@ -58,7 +59,7 @@ fdcxminer -G -P gbt://user:pass@127.0.0.1:13328 --wallet <tfdcx1 address>
 
 ## Build
 
-See [COMPILE.md](COMPILE.md): release builds for Linux, Windows and macOS with `depends/` on Linux,
+See [COMPILE.md](COMPILE.md): release builds for Linux (x86_64, arm64), Windows and macOS with `depends/` on Linux,
 and builds for your own machine with system libraries.
 
 ## License

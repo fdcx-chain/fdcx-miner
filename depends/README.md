@@ -7,6 +7,7 @@ against the sha256 in `packages/<name>.mk`, builds it as a static library and wr
 [packages.md](packages.md) for how to add packages; [COMPILE.md](../COMPILE.md) has the build lines.
 
     make                              # Linux, the build system itself
+    make HOST=aarch64-linux-gnu       # Linux arm64
     make HOST=x86_64-w64-mingw32      # Windows
     make HOST=arm64-apple-darwin      # macOS on Apple Silicon (macOS SDK in SDKs/)
 
@@ -25,5 +26,5 @@ Set when running make: `make FOO=bar`
 - `LTO`: Enable options needed for LTO. Does not add `-flto` related options to *FLAGS.
 
 Other targets: `make download` fetches all sources without building (`download-linux`,
-`download-win`, `download-osx` for one system), `make clean` removes built packages and work
+`download-linux-arm64`, `download-win`, `download-osx` for one system), `make clean` removes built packages and work
 folders, `make clean-all` also the sources.

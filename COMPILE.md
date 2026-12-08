@@ -1,6 +1,6 @@
 # Building fdcxminer
 
-The miner runs where the GPU is. Release builds for **Linux**, **Windows** and **macOS (Apple Silicon)**
+The miner runs where the GPU is. Release builds for **Linux** (x86_64 and arm64), **Windows** and **macOS (Apple Silicon)**
 are made on Linux with `depends/`, the way fdcx-core builds: `depends` downloads Boost, jsoncpp and the
 OpenCL headers and loader, checks each file against its sha256, builds them as static libraries and writes
 a CMake toolchain file. The miner links only those, so the program and the library need nothing of them
@@ -17,6 +17,7 @@ or run `git submodule update --init` in an existing clone.
 | Runs on | `HOST` | Compiler | OpenCL at run time |
 | --- | --- | --- | --- |
 | Linux x86_64 | (none, the build system) | GCC | GPU driver's `libOpenCL.so.1` |
+| Linux arm64 | `aarch64-linux-gnu` | GCC cross compiler | GPU driver's `libOpenCL.so.1` |
 | Windows x86_64 | `x86_64-w64-mingw32` | mingw-w64 GCC (posix) | GPU driver's `System32\OpenCL.dll` |
 | macOS arm64 | `arm64-apple-darwin` | Clang + lld, Xcode SDK | system OpenCL framework |
 
@@ -33,6 +34,12 @@ Windows:
 
 ```bash
 sudo apt install g++-mingw-w64-x86-64-posix
+```
+
+Linux arm64:
+
+```bash
+sudo apt install g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
 ```
 
 macOS: Clang 18 or later, plus the macOS SDK. Extract the SDK as fdcx-core's
@@ -56,6 +63,14 @@ toolchain file. Linux:
 make -C depends -j$(nproc)
 cmake -B build --toolchain depends/x86_64-pc-linux-gnu/toolchain.cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF
 cmake --build build
+```
+
+Linux arm64:
+
+```bash
+make -C depends HOST=aarch64-linux-gnu -j$(nproc)
+cmake -B build/linux-arm64 --toolchain depends/aarch64-linux-gnu/toolchain.cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPICORE=OFF
+cmake --build build/linux-arm64
 ```
 
 Windows:

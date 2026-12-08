@@ -9,6 +9,19 @@ GPL-3.0). This file records what the FDCX fork adds, changes, and removes; upstr
 own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0).
 
 
+## [0.20.1] - 2026-12-08
+
+### Added
+- `USAGE.md`: every option with what it does, in the release zips and named by `--help`
+- `--help` and `USAGE.md` start with the FDCX pool command
+- Linux arm64 release build (`depends` host `aarch64-linux-gnu`)
+
+### Fixed
+- `--cl-global-work` sets the work size multiplier again (1 to 1048576)
+- `-U` stops with a message that fdcxminer mines with OpenCL only
+- Help texts: `--tstop` pauses and `--tstart` resumes, `--HWMON` default 1, `--wallet` in `--help`, no CUDA, TLS or hash rate report options
+
+
 ## [0.20.0] - 2026-11-25
 
 ### Added

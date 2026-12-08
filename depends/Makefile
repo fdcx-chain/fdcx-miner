@@ -237,9 +237,11 @@ download-osx:
 	@$(MAKE) -s HOST=arm64-apple-darwin download-one
 download-linux:
 	@$(MAKE) -s HOST=x86_64-unknown-linux-gnu download-one
+download-linux-arm64:
+	@$(MAKE) -s HOST=aarch64-linux-gnu download-one
 download-win:
 	@$(MAKE) -s HOST=x86_64-w64-mingw32 download-one
-download: download-osx download-linux download-win
+download: download-osx download-linux download-linux-arm64 download-win
 
 $(foreach package,$(all_packages),$(eval $(call ext_add_stages,$(package))))
 

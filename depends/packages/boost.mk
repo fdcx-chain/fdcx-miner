@@ -19,6 +19,7 @@ define $(package)_set_vars
   $(package)_config_opts_darwin += -DCMAKE_INSTALL_NAME_TOOL=true
   # Boost.Context picks its assembler files by processor; depends tells cmake only the system, the assembler gets no target
   $(package)_config_opts_darwin += -DCMAKE_SYSTEM_PROCESSOR=$(host_arch) -DCMAKE_ASM_COMPILER_TARGET=$(host)
+  $(package)_config_opts_aarch64_linux += -DCMAKE_SYSTEM_PROCESSOR=$(host_arch)
 endef
 
 define $(package)_config_cmds

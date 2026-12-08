@@ -246,6 +246,7 @@ public:
         app.add_option("--response-timeout", m_PoolSettings.noResponseTimeout, "")
             ->check(CLI::Range(2, 999));
 
+        // accepted so command lines from other miners still start; FDCX pools work out the hash rate from shares
         app.add_flag("-R,--report-hashrate,--report-hr", m_PoolSettings.reportHashrate, "");
 
         app.add_option("--display-interval", m_cliDisplayInterval, "")
@@ -299,7 +300,8 @@ public:
 
         app.add_option("--opencl-device,--opencl-devices,--cl-devices", m_CLSettings.devices, "");
 
-        app.add_option("--cl-global-work", m_CLSettings.globalWorkSize, "");
+        app.add_option("--cl-global-work", m_CLSettings.globalWorkSizeMultiplier, "")
+            ->check(CLI::Range(1, 1048576));
 
         app.add_option("--cl-local-work", m_CLSettings.localWorkSize, "")
             ->check(CLI::IsMember({64, 128, 256}));
@@ -359,10 +361,12 @@ public:
 #endif
 
 
+        if (cuda_miner)
+            throw std::invalid_argument(
+                "-U/--cuda: fdcxminer has no CUDA, it mines with OpenCL on NVIDIA cards too; leave -U out");
+
         if (cl_miner)
             m_minerType = MinerType::CL;
-        else if (cuda_miner)
-            m_minerType = MinerType::CUDA;
         else if (cpu_miner)
             m_minerType = MinerType::CPU;
         else
@@ -614,6 +618,9 @@ public:
         cout << "fdcxminer - FDCXHash GPU miner" << endl
              << "minimal usage : fdcxminer [DEVICES_TYPE] [OPTIONS] -P... [-P...]" << endl
              << endl
+             << "Mine on the FDCX pool, payouts go to your FDCX address:" << endl
+             << "    fdcxminer -G -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330" << endl
+             << endl
              << "Devices type options :" << endl
              << endl
              << "    By default fdcxminer will try to use all devices types" << endl
@@ -630,6 +637,8 @@ public:
              << "                        For an explication and some samples about" << endl
              << "                        how to fill in this value please use" << endl
              << "                        fdcxminer --help-ext con" << endl
+             << "    --wallet            FDCX address the block reward pays to," << endl
+             << "                        gbt:// (solo) connections only" << endl
              << endl
 
              << "Common Options :" << endl
@@ -651,6 +660,9 @@ public:
              << "                        'misc' Other miscellaneous options" << endl
              << "                        'env'  Using environment variables" << endl
              << "    -V,--version        Show program version and exits" << endl
+             << endl
+             << "Every option with what it does: USAGE.md next to fdcxminer, or" << endl
+             << "https://github.com/fdcx-chain/fdcx-miner/blob/master/USAGE.md" << endl
              << endl;
     }
 
@@ -721,9 +733,9 @@ public:
                  << "                        eg --cl-devices 0 2 3" << endl
                  << "                        If not set all available CL devices will be used"
                  << endl
-                 << "    --cl-global-work    UINT Default 65536" << endl
-                 << "                        Set the global work size multiplier" << endl
-                 << "                        Value will be adjusted to nearest power of 2" << endl
+                 << "    --cl-global-work    UINT [1 .. 1048576] Default 65536" << endl
+                 << "                        Set the global work size multiplier: work items" << endl
+                 << "                        per kernel run = this value * --cl-local-work" << endl
                  << "    --cl-local-work     UINT {64,128,256} Default = 128" << endl
                  << "                        Set the local work size multiplier" << endl
                  << "    --cl-low-cpu        FLAG" << endl
@@ -819,7 +831,6 @@ public:
                  << "                        connected to a fail-over pool before trying to" << endl
                  << "                        reconnect to the primary (the first) connection."
                  << endl
-                 << "                        before switching to a fail-over connection" << endl
                  << "    --work-timeout      INT[180 .. 99999] Default = 180" << endl
                  << "                        If no new work received from pool after this" << endl
                  << "                        amount of time the connection is dropped" << endl
@@ -828,8 +839,7 @@ public:
                  << "                        If no response from pool to a stratum message " << endl
                  << "                        after this amount of time the connection is dropped"
                  << endl
-                 << "    -R,--report-hr      FLAG Notify pool of effective hashing rate" << endl
-                 << "    --HWMON             INT[0 .. 2] Default = 0" << endl
+                 << "    --HWMON             INT[0 .. 2] Default = 1" << endl
                  << "                        GPU hardware monitoring level. Can be one of:" << endl
                  << "                        0 No monitoring" << endl
                  << "                        1 Monitor temperature and fan percentage" << endl
@@ -857,27 +867,24 @@ public:
                  << "                        found nonces. Trims some ms. from submission" << endl
                  << "                        time but it may increase rejected solution rate."
                  << endl
-                 << "    --list-devices      FLAG Lists the detected OpenCL/CUDA devices and "
-                    "exits"
+                 << "    --list-devices      FLAG Lists the detected OpenCL devices and exits"
                  << endl
-                 << "                        Must be combined with -G or -U or -X flags" << endl
                  << "    -L,--dag-load-mode  INT[0 .. 1] Default = 0" << endl
                  << "                        Set DAG load mode. Can be one of:" << endl
                  << "                        0 Parallel load mode (each GPU independently)" << endl
                  << "                        1 Sequential load mode (one GPU after another)" << endl
                  << endl
-                 << "    --tstart            UINT[30 .. 100] Default = 0" << endl
-                 << "                        Suspend mining on GPU which temperature is above"
+                 << "    --tstop             UINT[30 .. 100] Default not set" << endl
+                 << "                        Suspend mining on GPU which temperature reaches"
                  << endl
                  << "                        this threshold. Implies --HWMON 1" << endl
-                 << "                        If not set or zero no temp control is performed"
-                 << endl
-                 << "    --tstop             UINT[30 .. 100] Default = 40" << endl
+                 << "                        If not set no temp control is performed" << endl
+                 << "    --tstart            UINT[30 .. 100] Default = 40" << endl
                  << "                        Resume mining on previously overheated GPU when "
                     "temp"
                  << endl
-                 << "                        drops below this threshold. Implies --HWMON 1" << endl
-                 << "                        Must be lower than --tstart" << endl
+                 << "                        drops to this threshold" << endl
+                 << "                        Must be lower than --tstop" << endl
                  << "    -v,--verbosity      INT[0 .. 255] Default = 0 " << endl
                  << "                        Set output verbosity level. Use the sum of :" << endl
                  << "                        1   to log stratum json messages" << endl
@@ -906,28 +913,6 @@ public:
                  << endl
                  << "                        from output log." << endl
                  << "                        Acts the same as --syslog command line argument"
-                 << endl
-#ifndef _WIN32
-                 << "    SSL_CERT_FILE       Set to the full path to of your CA certificates "
-                    "file"
-                 << endl
-                 << "                        if it is not in standard path :" << endl
-                 << "                        /etc/ssl/certs/ca-certificates.crt." << endl
-#endif
-                 << "    SSL_NOVERIFY        set to any value to to disable the verification "
-                    "chain "
-                    "for"
-                 << endl
-                 << "                        certificates. WARNING ! Disabling certificate "
-                    "validation"
-                 << endl
-                 << "                        declines every security implied in connecting to a "
-                    "secured"
-                 << endl
-                 << "                        SSL/TLS remote endpoint." << endl
-                 << "                        USE AT YOU OWN RISK AND ONLY IF YOU KNOW WHAT "
-                    "YOU'RE "
-                    "DOING"
                  << endl;
         }
 

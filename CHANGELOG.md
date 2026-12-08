@@ -21,6 +21,7 @@ own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0)
 - `-U` stops with a message that fdcxminer mines with OpenCL only
 - `-P` followed by an option or a word that is no URL stops with a message instead of taking it as a pool
 - `--cl-devices` with a number that has no card stops with a message; when only built-in graphics were found, the message says so and names `--cl-devices`
+- Solo mining: the warning about template transaction fees comes once per block or fee change, not on every poll
 - Help texts: `--tstop` pauses and `--tstart` resumes, `--HWMON` default 1, `--wallet` in `--help`, no CUDA, TLS or hash rate report options
 
 

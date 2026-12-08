@@ -371,9 +371,16 @@ void FdcxSoloClient::buildWork(Json::Value& tmpl)
             return;
         }
         cbval -= fees;
-        cwarn << "Template has " << tmpl["transactions"].size()
-              << " transaction(s); this solo client mines coinbase-only blocks, their fees ("
-              << fees << " fearcents) stay with the next block.";
+        // every poll returns the same template until a block or transaction comes, warn once per change
+        std::string feeWarn = prevhash + ":" + std::to_string(tmpl["transactions"].size()) + ":" +
+                              std::to_string(fees);
+        if (feeWarn != m_lastFeeWarn)
+        {
+            m_lastFeeWarn = feeWarn;
+            cwarn << "Template has " << tmpl["transactions"].size()
+                  << " transaction(s); this solo client mines coinbase-only blocks, their fees ("
+                  << fees << " fearcents) stay with the next block.";
+        }
     }
 
     // Only emit new work on a new block to mine on, or after a refresh interval (keeps

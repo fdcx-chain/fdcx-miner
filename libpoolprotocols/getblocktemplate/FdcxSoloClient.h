@@ -66,6 +66,7 @@ private:
     dev::fdcx::WorkPackage m_current;
     std::string m_lastPrevHash;             // detect new block to mine on
     std::string m_lastSubmittedJob;         // submit only one block per job (low-diff flood guard)
+    std::string m_lastFeeWarn;              // block and fees of the last fee warning, printed once each
     uint32_t m_extranonce = 0;
     std::chrono::steady_clock::time_point m_lastBuild;
     std::chrono::steady_clock::time_point m_current_tstamp;

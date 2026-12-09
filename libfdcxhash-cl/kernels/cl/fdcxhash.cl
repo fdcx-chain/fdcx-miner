@@ -1,6 +1,6 @@
 /*
     fdcxhash.cl - FDCXHash (Bitcoin 80-byte header) OpenCL kernels.
-    Part of fdcx-miner (GPL-3.0), FearDC 2026.
+    Part of fdcx-miner (GPL-3.0), Copyright (c) 2026 FearDC Team.
 
     Correctness-first port: 1 work-item = 1 hash (search) / 1 dataset item (DAG gen).
     No cooperative-thread optimization yet - that comes after KAT passes.

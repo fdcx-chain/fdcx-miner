@@ -1,6 +1,6 @@
 /*
     FdcxStratumClient - Bitcoin Stratum V1 client for FDCX.
-    Part of fdcx-miner (GPL-3.0), FearDC 2026.
+    Part of fdcx-miner (GPL-3.0), Copyright (c) 2026 FearDC Team.
 
     Speaks standard Bitcoin stratum (mining.subscribe / authorize / set_difficulty /
     notify / submit) against ckpool-family pools. On mining.notify it assembles the

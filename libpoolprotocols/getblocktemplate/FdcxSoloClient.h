@@ -1,6 +1,6 @@
 /*
     FdcxSoloClient - Bitcoin getblocktemplate/submitblock solo client for FDCX.
-    Part of fdcx-miner (GPL-3.0), FearDC 2026.
+    Part of fdcx-miner (GPL-3.0), Copyright (c) 2026 FearDC Team.
 
     Polls the node's getblocktemplate, assembles a coinbase-only block
     (BIP34 height + payout scriptPubKey) and 80-byte header, and feeds it to the

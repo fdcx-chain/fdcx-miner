@@ -11,6 +11,9 @@ own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0)
 
 ## [0.20.2] - 2026-12-09
 
+### Added
+- Windows `libfdcxminer.dll` carries version info (name, version, copyright) like `fdcxminer.exe`
+
 ### Fixed
 - A single `-P` is retried until the pool answers again instead of quitting after 3 tries, so a pool restart no longer stops miners
 - When every pool had its `--farm-retries` without a connection, the wait between attempts grows 1, 2, 4 ... up to 30 seconds

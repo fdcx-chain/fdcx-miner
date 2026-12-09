@@ -1,6 +1,6 @@
 /*
     FdcxUtil.h - self-contained FDCX header serialization / hashing helpers.
-    Part of fdcx-miner (GPL-3.0), FearDC 2026.
+    Part of fdcx-miner (GPL-3.0), Copyright (c) 2026 FearDC Team.
 
     Shared by the solo getblocktemplate client and the stratum client:
     hex, base64, SHA-256 (for coinbase txid / merkle roots), little-endian

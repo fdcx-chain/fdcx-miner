@@ -1,6 +1,6 @@
 /*
     FdcxAddress.h - decode an FDCX address to a scriptPubKey (for --wallet).
-    Part of fdcx-miner (GPL-3.0), FearDC 2026.
+    Part of fdcx-miner (GPL-3.0), Copyright (c) 2026 FearDC Team.
 
     Supports base58check (P2PKH / P2SH) and bech32/bech32m (segwit v0..v16).
     Network-agnostic: accepts mainnet, testnet and regtest prefixes/HRPs, since the

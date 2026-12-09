@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(fdcxminer VERSION 0.20.1 LANGUAGES NONE)
+project(fdcxminer VERSION 0.20.2 LANGUAGES NONE)
 
 # CMake before 4.2 looks for Apple's install_name_tool when cross compiling for macOS, it is never
 # used (same as fdcx-core)

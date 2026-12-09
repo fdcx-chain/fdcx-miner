@@ -77,6 +77,7 @@ private:
     std::atomic<bool> m_async_pending = {false};
 
     unsigned m_connectionAttempt = 0;
+    unsigned m_attemptsSinceConnect = 0;  // attempts on all pools since the last established connection
 
     std::string m_selectedHost = "";  // Holds host name (and endpoint) of selected connection
     std::atomic<unsigned> m_connectionSwitches = {0};

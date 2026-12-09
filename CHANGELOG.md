@@ -9,6 +9,14 @@ GPL-3.0). This file records what the FDCX fork adds, changes, and removes; upstr
 own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0).
 
 
+## [0.20.2] - 2026-12-09
+
+### Fixed
+- A single `-P` is retried until the pool answers again instead of quitting after 3 tries, so a pool restart no longer stops miners
+- When every pool had its `--farm-retries` without a connection, the wait between attempts grows 1, 2, 4 ... up to 30 seconds
+- Solo mining: the warning about template transaction fees comes once per block or fee change, not on every poll
+
+
 ## [0.20.1] - 2026-12-08
 
 ### Added
@@ -21,7 +29,6 @@ own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0)
 - `-U` stops with a message that fdcxminer mines with OpenCL only
 - `-P` followed by an option or a word that is no URL stops with a message instead of taking it as a pool
 - `--cl-devices` with a number that has no card stops with a message; when only built-in graphics were found, the message says so and names `--cl-devices`
-- Solo mining: the warning about template transaction fees comes once per block or fee change, not on every poll
 - Help texts: `--tstop` pauses and `--tstart` resumes, `--HWMON` default 1, `--wallet` in `--help`, no CUDA, TLS or hash rate report options
 
 

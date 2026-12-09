@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <chrono>
 
@@ -74,6 +75,7 @@ void PoolManager::setClientHandlers()
 
             cnote << "Established connection to " << m_selectedHost;
             m_connectionAttempt = 0;
+            m_attemptsSinceConnect = 0;
 
             // Reset current WorkPackage
             m_currentWp.job.clear();
@@ -403,11 +405,11 @@ void PoolManager::rotateConnect()
     }
     else if (m_connectionAttempt >= m_Settings.connectionMaxRetries)
     {
-        // If this is the only connection we can't rotate
-        // forever
+        // The only pool is kept and retried with a growing wait (below): a pool restart or a network
+        // break must not end the miner. `-P exit` as the last pool still quits.
         if (m_Settings.connections.size() == 1)
         {
-            m_Settings.connections.erase(m_Settings.connections.begin() + m_activeConnectionIdx);
+            m_connectionAttempt = 0;
         }
         // Rotate connections if above max attempts threshold
         else
@@ -439,18 +441,29 @@ void PoolManager::rotateConnect()
 
         // Count connectionAttempts
         m_connectionAttempt++;
+        m_attemptsSinceConnect++;
 
         // Invoke connections
         m_selectedHost = m_Settings.connections.at(m_activeConnectionIdx)->Host() + ":" +
                          to_string(m_Settings.connections.at(m_activeConnectionIdx)->Port());
         p_client->setConnection(m_Settings.connections.at(m_activeConnectionIdx));
         cnote << "Selected pool " << m_selectedHost;
- 
-        
-        if ((m_connectionAttempt > 1) && (m_Settings.delayBeforeRetry > 0))
+
+        // Once every pool had its --farm-retries without a connection, wait 1, 2, 4 ... up to 30 seconds
+        // between attempts, so many miners do not hammer a pool that is restarting
+        unsigned delay = (m_connectionAttempt > 1) ? m_Settings.delayBeforeRetry : 0;
+        uint64_t freeAttempts = (uint64_t)m_Settings.connectionMaxRetries * m_Settings.connections.size();
+        if (m_attemptsSinceConnect > freeAttempts)
         {
-            cnote << "Next connection attempt in " << m_Settings.delayBeforeRetry << " seconds";
-            m_reconnecttimer.expires_after(std::chrono::seconds(m_Settings.delayBeforeRetry));
+            uint64_t over = m_attemptsSinceConnect - freeAttempts;
+            unsigned backoff = (over > 5) ? 30 : std::min(30u, 1u << (over - 1));
+            delay = std::max(delay, backoff);
+        }
+
+        if (delay > 0)
+        {
+            cnote << "Next connection attempt in " << delay << " seconds";
+            m_reconnecttimer.expires_after(std::chrono::seconds(delay));
             m_reconnecttimer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
                 &PoolManager::reconnecttimer_elapsed, this, boost::asio::placeholders::error)));
         }

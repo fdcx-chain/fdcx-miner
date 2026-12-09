@@ -36,7 +36,7 @@ Every rig can use the same address: the pool adds them up and pays the address.
 | `-P, --pool <url>` | Where to mine, the URL right after `-P` (other options go before `-P` or after the URL). `stratum+tcp://<address>[.<rig>]@<host>:<port>` for a pool, `gbt://<user>:<password>@<host>:<port>` for solo against your own node. Stratum is plain TCP; encrypted schemes are refused. More `-P` are fail-over connections, tried in order; `-P exit` as the last one stops the miner instead of starting over. |
 | `--wallet <address>` | Solo (`gbt://`) only: the FDCX address the block reward pays to. |
 | `--failover-timeout <minutes>` | Go back to the first `-P` after this many minutes on a fail-over one. Default 0: stay. |
-| `--farm-retries <n>` | Reconnects to the same connection before the next `-P`. Default 3. |
+| `--farm-retries <n>` | Reconnects to the same connection before the next `-P`. Default 3. When every `-P` had its retries without a connection, the miner keeps trying and waits 1, 2, 4 ... up to 30 seconds between attempts; a single `-P` is never given up (pool restart, network break). |
 | `--retry-delay <seconds>` | Wait before each reconnect. Default 0. |
 | `--work-timeout <seconds>` | Drop the connection when no new work comes for this long, 180 to 99999. Default 180. |
 | `--response-timeout <seconds>` | Drop the connection when the pool does not answer a message for this long, 2 to 999. Default 2. |

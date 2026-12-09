@@ -837,6 +837,8 @@ public:
                  << "    --farm-retries      INT[1 .. 99999] Default = 3" << endl
                  << "                        Set number of reconnection retries to same pool"
                  << endl
+                 << "                        When every pool had its retries, the wait" << endl
+                 << "                        grows 1, 2, 4 ... up to 30 seconds" << endl
                  << "    --retry-delay       INT[1 .. 999] Default = 0" << endl
                  << "                        Delay in seconds before reconnection retry" << endl
                  << "    --failover-timeout  INT[0 .. ] Default not set" << endl
@@ -992,6 +994,8 @@ public:
                  << "    the fail-over disconnects fdcxminer passes to the next connection" << endl
                  << "    available and so on till the list is exhausted. At that moment" << endl
                  << "    fdcxminer restarts the connection cycle from the first one." << endl
+                 << "    A single -P is retried until it answers again (pool restart," << endl
+                 << "    network break), so the miner never quits on its own." << endl
                  << "    An exception to this behavior is ruled by the --failover-timeout" << endl
                  << "    command line argument. See 'fdcxminer -H misc' for details." << endl
                  << endl

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <chrono>
 #include <ostream>
+#include <random>
 
 #include "FdcxSoloClient.h"
 #include "../FdcxUtil.h"
@@ -33,6 +34,8 @@ FdcxSoloClient::FdcxSoloClient(
     m_endpoints(),
     m_poll_timer(g_io_service)
 {
+    // random first extranonce: two miners paying one address build different coinbases and headers
+    m_extranonce = std::random_device{}();
 }
 
 FdcxSoloClient::~FdcxSoloClient()

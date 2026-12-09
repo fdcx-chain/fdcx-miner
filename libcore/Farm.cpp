@@ -16,6 +16,7 @@
  */
 
 
+#include <algorithm>
 #include <cstdint>
 #include <chrono>
 #include <libcore/Farm.h>
@@ -229,6 +230,13 @@ void Farm::setWork(WorkPackage const& _newWp)
     {
         // Get the randomly selected nonce
         _startNonce = m_nonce_scrambler;
+
+        // FDCXHash nonce is 32-bit (kernels take the low 32 bits of startNonce), so the miners
+        // split the 32-bit space; a wider segment (i << 32) would give every gpu the same nonces
+        unsigned bits = 0;
+        while (((size_t)1 << bits) < m_miners.size())
+            bits++;
+        m_nonce_segment_with = std::min(m_nonce_segment_with, 32 - bits);
     }
 
     m_workStartNonce = _startNonce;

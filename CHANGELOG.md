@@ -18,6 +18,8 @@ own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0)
 - A single `-P` is retried until the pool answers again instead of quitting after 3 tries, so a pool restart no longer stops miners
 - When every pool had its `--farm-retries` without a connection, the wait between attempts grows 1, 2, 4 ... up to 30 seconds
 - Solo mining: the warning about template transaction fees comes once per block or fee change, not on every poll
+- Several GPUs in one miner search different nonces instead of all the same ones
+- Solo mining: two miners paying one address build different blocks (random first extranonce)
 
 
 ## [0.20.1] - 2026-12-08

@@ -23,6 +23,9 @@ fdcxminer -G -P gbt://<rpc user>:<rpc password>@127.0.0.1:3328 --wallet <fdcx1 a
 fdcxminer -G -P stratum+tcp://<tfdcx1 address>@testnet-pool.feardc.net:13330
 fdcxminer -G -P gbt://<rpc user>:<rpc password>@127.0.0.1:13328 --wallet <tfdcx1 address>
 
+# quieter: the card works half of the time, about half the hash rate
+fdcxminer -G --cl-usage 50 -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
+
 # speed test without any connection
 fdcxminer -G -Z 0
 ```
@@ -54,6 +57,7 @@ A user, rig name or password with any of `. : @ # ?` in it must be URL-encoded (
 | `--cl-local-work <64\|128\|256>` | Work group size of the kernel. Default 128. |
 | `--cl-global-work <n>` | Work items per kernel run are this times `--cl-local-work`, 1 to 1048576. Default 65536. |
 | `--cl-low-cpu` | Sleep while the card works instead of waiting on it: about 6% of one processor core instead of a whole core, the hash rate can drop a little. |
+| `--cl-usage <percent>` | Share of the time the card works, 10 to 100. Default 100. Below that the card rests after each run: `--cl-usage 50` is about half the hash rate, with less heat and fan noise, e.g. on a laptop. A card that lowers its clock while it rests gives a little less. Goes together with `--cl-low-cpu`. |
 | `-L, --dag-load-mode <0\|1>` | Each card builds the 4.83 GB dataset on itself at start: 0 all cards at the same time, 1 one card after another. Default 0. |
 | `-G, --opencl` | Use OpenCL cards only; it is the only kind fdcxminer has, so it changes nothing. There is no CUDA: `-U` stops with a message, NVIDIA cards mine through OpenCL. |
 

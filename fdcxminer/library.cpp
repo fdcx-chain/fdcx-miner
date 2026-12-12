@@ -57,6 +57,7 @@ PoolManager* s_pool = nullptr;
 atomic<fdcxminer_log_t> s_log{nullptr};
 atomic<bool> s_ended{false};
 atomic<bool> s_lowCpu{false};  // pacing of OpenCL miners, they read it on every launch
+atomic<unsigned> s_usage{CL_USAGE_MAX};  // percent of time the GPUs work, read the same way; kept between starts
 
 vector<int> s_minerDevices;  // device index of each miner of Farm, in the order Farm makes them
 set<int> s_pausedDevices;    // paused by the host; Farm makes new miners at each pool connection
@@ -325,6 +326,8 @@ FDCXMINER_EXPORT int FDCXMINER_CALL fdcxminer_start(
         s_lowCpu = lowcpu != 0;
         clSettings.lowCpu = lowcpu != 0;
         clSettings.lowCpuLive = &s_lowCpu;
+        clSettings.usage = s_usage;
+        clSettings.usageLive = &s_usage;
 
         startNetwork();
         s_ended = false;
@@ -440,6 +443,13 @@ FDCXMINER_EXPORT void FDCXMINER_CALL fdcxminer_set_lowcpu(int lowcpu)
 {
     s_lowCpu = lowcpu != 0;
     cnote << (lowcpu ? "Low-CPU pacing on" : "Low-CPU pacing off");
+}
+
+FDCXMINER_EXPORT void FDCXMINER_CALL fdcxminer_set_usage(int percent)
+{
+    const unsigned usage = (unsigned)min(max(percent, (int)CL_USAGE_MIN), (int)CL_USAGE_MAX);
+    if (s_usage.exchange(usage) != usage)
+        cnote << "GPU usage " << usage << "%";
 }
 
 FDCXMINER_EXPORT int FDCXMINER_CALL fdcxminer_gpus(fdcxminer_gpu_t* list, int count)

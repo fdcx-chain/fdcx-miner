@@ -116,7 +116,7 @@ Results: `libfdcxminer.so`, `libfdcxminer.dll` (folders `build/win-lib`, toolcha
 | --- | --- | --- |
 | `APICORE` | `ON` | Build the API / monitoring server. `OFF` for a lean miner. |
 | `DEVBUILD` | `OFF` | Extra developer-metric logging. |
-| `MINER_LIBRARY` | `OFF` | `ON` builds `libfdcxminer` (`.dll`, `.so` or `.dylib`) instead of the program: the same miner for programs that mine themselves, through the C interface in `fdcxminer/libfdcxminer.h`. Pacing is chosen at each start there. |
+| `MINER_LIBRARY` | `OFF` | `ON` builds `libfdcxminer` (`.dll`, `.so` or `.dylib`) instead of the program: the same miner for programs that mine themselves, through the C interface in `fdcxminer/libfdcxminer.h`. Pacing is chosen at each start there and can be changed while mining. |
 
 Lean build: `-DAPICORE=OFF`.
 
@@ -124,7 +124,8 @@ GPU pacing is chosen at every start, not at build time. By default launches run 
 max/steady hashrate, ~1 full CPU core). `--cl-low-cpu` sleeps between launches to the true profiled kernel time
 (~6% CPU) — lower CPU, but it leaves tiny idle gaps that *may* cost a little hashrate or downclock on some setups
 (esp. headless). Try both on your GPU and compare hashrate; a desktop with a monitor attached, e.g. RTX 4060 Ti,
-is the usual case for `--cl-low-cpu`.
+is the usual case for `--cl-low-cpu`. `--cl-usage <percent>` is another thing: the GPU itself rests between
+launches, for less heat and noise at less hashrate; both work together.
 
 ### Build for your own machine (system libraries)
 

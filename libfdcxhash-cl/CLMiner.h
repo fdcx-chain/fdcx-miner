@@ -65,6 +65,9 @@ private:
     
     void workLoop() override;
 
+    // Percent of time the GPU works, as set at this moment
+    unsigned currentUsage() const;
+
     vector<cl::Context> m_context;
     vector<cl::CommandQueue> m_queue;
     vector<cl::CommandQueue> m_abortqueue;

@@ -308,6 +308,9 @@ public:
 
         app.add_flag("--cl-low-cpu", m_CLSettings.lowCpu, "");
 
+        app.add_option("--cl-usage", m_CLSettings.usage, "")
+            ->check(CLI::Range(CL_USAGE_MIN, CL_USAGE_MAX));
+
 
 
 
@@ -619,6 +622,9 @@ public:
         signal(SIGINT, MinerCLI::signalHandler);
         signal(SIGTERM, MinerCLI::signalHandler);
 
+        if (m_CLSettings.usage < CL_USAGE_MAX)
+            cnote << "GPU usage " << m_CLSettings.usage << "%, the GPU rests between its runs";
+
         // Initialize Farm
         new Farm(m_DevicesCollection, m_FarmSettings, m_CUSettings, m_CLSettings, m_CPSettings);
 
@@ -652,6 +658,12 @@ public:
              << "                        fdcxminer --help-ext con" << endl
              << "    --wallet            FDCX address the block reward pays to," << endl
              << "                        gbt:// (solo) connections only" << endl
+             << endl
+             << "Speed options :" << endl
+             << endl
+             << "    --cl-usage          UINT [10 .. 100] Default = 100" << endl
+             << "                        Percent of time the GPU works, 50 is about half the" << endl
+             << "                        hashrate with less heat and fan noise" << endl
              << endl
 
              << "Common Options :" << endl
@@ -754,7 +766,10 @@ public:
                  << "    --cl-low-cpu        FLAG" << endl
                  << "                        Sleep between GPU runs to the measured kernel time:" << endl
                  << "                        about 6% CPU instead of one full core, hashrate can" << endl
-                 << "                        drop a little" << endl;
+                 << "                        drop a little" << endl
+                 << "    --cl-usage          UINT [10 .. 100] Default = 100" << endl
+                 << "                        Percent of time the GPU works, it rests between its" << endl
+                 << "                        runs: less hashrate, heat and fan noise" << endl;
         }
 
         if (ctx == "cu")

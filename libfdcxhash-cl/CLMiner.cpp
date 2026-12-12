@@ -3,6 +3,8 @@
 /// @file
 /// @copyright GNU General Public License
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <thread>
 
@@ -21,34 +23,61 @@
 #include <windows.h>
 #endif
 
-// Low-CPU pacing: sleep most of the (true, GPU-profiled) kernel time before the blocking
-// read, so the driver's busy-wait window is short. Windows needs a high-resolution timer
-// because std::this_thread::sleep_for rounds to the ~15.6 ms system tick.
+// Sleeps of the GPU loop. Low-CPU pacing: sleep most of the (true, GPU-profiled) kernel time
+// before the blocking read, so the driver's busy-wait window is short. Usage below 100%: rest
+// between launches. Windows needs a high-resolution timer because std::this_thread::sleep_for
+// rounds to the ~15.6 ms system tick. Every mining thread has a Sleeper of its own: one firing
+// of a timer wakes one waiting thread only.
 #if defined(_WIN32)
 #ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
 #define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
 #endif
 #endif
-static void fdcx_sleep_ms(double ms)
+namespace
 {
-    if (ms <= 0.0)
-        return;
+class Sleeper
+{
+public:
+    Sleeper() = default;
+    Sleeper(Sleeper const&) = delete;
+    Sleeper& operator=(Sleeper const&) = delete;
+
 #if defined(_WIN32)
-    static HANDLE s_timer = CreateWaitableTimerExW(
-        nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-    if (s_timer)
+    ~Sleeper()
     {
-        LARGE_INTEGER due;
-        due.QuadPart = -(LONGLONG)(ms * 10000.0);  // relative, 100 ns units
-        if (SetWaitableTimer(s_timer, &due, 0, nullptr, nullptr, FALSE))
-        {
-            WaitForSingleObject(s_timer, INFINITE);
-            return;
-        }
+        if (m_timer)
+            CloseHandle(m_timer);
     }
 #endif
-    std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(ms));
-}
+
+    void sleepMs(double ms)
+    {
+        if (ms <= 0.0)
+            return;
+#if defined(_WIN32)
+        if (!m_timer)
+            m_timer = CreateWaitableTimerExW(
+                nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        if (m_timer)
+        {
+            LARGE_INTEGER due;
+            due.QuadPart = -(LONGLONG)(ms * 10000.0);  // relative, 100 ns units
+            if (SetWaitableTimer(m_timer, &due, 0, nullptr, nullptr, FALSE))
+            {
+                WaitForSingleObject(m_timer, INFINITE);
+                return;
+            }
+        }
+#endif
+        std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(ms));
+    }
+
+private:
+#if defined(_WIN32)
+    HANDLE m_timer = nullptr;
+#endif
+};
+}  // namespace
 
 using namespace dev;
 using namespace fdcx;
@@ -298,6 +327,15 @@ CLMiner::~CLMiner()
 // FDCXHash search results buffer (see fdcxhash.cl `search`): 16 x uint32 =
 // out[0] = solution count, out[1..15] = candidate nonces.
 
+unsigned CLMiner::currentUsage() const
+{
+    // A host program may change it while mining, a launch reads it once
+    const unsigned usage = m_settings.usageLive ?
+                               m_settings.usageLive->load(std::memory_order_relaxed) :
+                               m_settings.usage;
+    return std::min(std::max(usage, CL_USAGE_MIN), CL_USAGE_MAX);
+}
+
 void CLMiner::workLoop()
 {
     uint32_t zero = 0;  // to reset the results count between runs
@@ -322,6 +360,14 @@ void CLMiner::workLoop()
     cl::Event searchEvent;
     bool havePending = false;
     double lastKernelMs = 0.0;
+    Sleeper sleeper;
+
+    // usage (--cl-usage, or the library's setting): below 100% the GPU rests after each launch, so it
+    // works that share of the time. A launch is timed from its enqueue to its results; the queue is
+    // empty at both ends, so the rest itself is never in the measured time. At 100% nothing rests.
+    const double REST_MAX_MS = 10000.0;  // a PC that slept during a launch measures hours
+    std::chrono::steady_clock::time_point launchedAt;
+    bool launched = false;
 
     if (!initDevice())
     return;
@@ -334,15 +380,37 @@ void CLMiner::workLoop()
             const bool lowCpu = m_settings.lowCpuLive ?
                                     m_settings.lowCpuLive->load(std::memory_order_relaxed) :
                                     m_settings.lowCpu;
+            const unsigned usage = currentUsage();
 
             // Read results from the previous kernel run: out[0]=count, out[1..15]=nonces.
             // The blocking read waits for that kernel to finish (in-order queue).
             uint32_t results[16] = {0};
+
+            // Report candidate nonces of that run; the host re-verifies in Farm::eval.
+            auto reportResults = [&]() {
+                uint32_t count = results[0];
+                if (count > 15)
+                    count = 15;
+                for (uint32_t i = 0; i < count; i++)
+                {
+                    uint64_t nonce = results[1 + i];
+                    if (nonce != m_lastNonce)
+                    {
+                        m_lastNonce = nonce;
+                        Farm::f().submitProof(Solution{
+                            nonce, h256(), current, std::chrono::steady_clock::now(), m_index});
+                        cllog << FdcxWhite << "Job: " << current.header.abridged() << " Sol: 0x"
+                              << toHex(nonce) << FdcxReset;
+                    }
+                }
+                results[0] = 0;
+            };
+
             if (m_queue.size())
             {
                 // Idle most of the expected kernel time; the blocking read waits the rest.
                 if (lowCpu && havePending && lastKernelMs > 0.2)
-                    fdcx_sleep_ms(lastKernelMs * 0.9);
+                    sleeper.sleepMs(lastKernelMs * 0.9);
                 m_queue[0].enqueueReadBuffer(m_searchBuffer[0], CL_TRUE, 0, 64, results);
                 if (lowCpu && havePending)
                 {
@@ -355,6 +423,31 @@ void CLMiner::workLoop()
                 if (results[0])
                     m_queue[0].enqueueWriteBuffer(
                         m_searchBuffer[0], CL_FALSE, 0, sizeof(uint32_t), &zero);
+
+                if (launched && usage < 100)
+                {
+                    const auto done = std::chrono::steady_clock::now();
+                    const double workMs =
+                        std::chrono::duration<double, std::milli>(done - launchedAt).count();
+                    const double restMs =
+                        std::min(workMs * (100 - usage) / usage, REST_MAX_MS);
+
+                    // Solutions do not wait for the end of the rest
+                    reportResults();
+
+                    // In short steps: a stop or another usage ends the rest early
+                    while (!shouldStop() && currentUsage() == usage)
+                    {
+                        const double leftMs =
+                            restMs - std::chrono::duration<double, std::milli>(
+                                         std::chrono::steady_clock::now() - done)
+                                         .count();
+                        if (leftMs <= 0.0)
+                            break;
+                        sleeper.sleepMs(std::min(leftMs, 100.0));
+                    }
+                }
+                launched = false;
             }
 
             // Wait for work or 3 seconds (whichever the first)
@@ -407,32 +500,22 @@ void CLMiner::workLoop()
 
             // Run the kernel (arg 0 = start nonce; header/dag/results are persistent args).
             m_searchKernel.setArg(0, (uint32_t)startNonce);
+            launchedAt = std::chrono::steady_clock::now();
+            launched = true;
             if (lowCpu)
             {
                 m_queue[0].enqueueNDRangeKernel(m_searchKernel, cl::NullRange,
                     m_settings.globalWorkSize, m_settings.localWorkSize, nullptr, &searchEvent);
                 havePending = true;
+                // The GPU begins now; without this a driver may hold the launch until the read after the sleep
+                m_queue[0].flush();
             }
             else
                 m_queue[0].enqueueNDRangeKernel(m_searchKernel, cl::NullRange,
                     m_settings.globalWorkSize, m_settings.localWorkSize);
 
-            // Report candidate nonces from the previous run; the host re-verifies in Farm::eval.
-            uint32_t count = results[0];
-            if (count > 15)
-                count = 15;
-            for (uint32_t i = 0; i < count; i++)
-            {
-                uint64_t nonce = results[1 + i];
-                if (nonce != m_lastNonce)
-                {
-                    m_lastNonce = nonce;
-                    Farm::f().submitProof(Solution{
-                        nonce, h256(), current, std::chrono::steady_clock::now(), m_index});
-                    cllog << FdcxWhite << "Job: " << current.header.abridged() << " Sol: 0x"
-                          << toHex(nonce) << FdcxReset;
-                }
-            }
+            // Solutions of the previous run, while the GPU works on the next one
+            reportResults();
 
             current = w;  // kernel now processing newest work
             current.startNonce = startNonce;

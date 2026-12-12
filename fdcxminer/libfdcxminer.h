@@ -99,6 +99,12 @@ FDCXMINER_EXPORT void FDCXMINER_CALL fdcxminer_shutdown(void);
 /* Switches low-CPU pacing of the running miner, see lowcpu of fdcxminer_start. */
 FDCXMINER_EXPORT void FDCXMINER_CALL fdcxminer_set_lowcpu(int lowcpu);
 
+/* Percent of time the GPUs work, 10 to 100 (default), other numbers take the nearest of these.
+   Below 100 a GPU rests between its launches: less hashrate, heat and fan noise. Works at any time,
+   before a start and while mining, where the next launch takes it; it is kept until set again.
+   Since fdcxminer 0.21.0: a host that also loads older libraries looks this function up by name. */
+FDCXMINER_EXPORT void FDCXMINER_CALL fdcxminer_set_usage(int percent);
+
 #ifdef __cplusplus
 }
 #endif

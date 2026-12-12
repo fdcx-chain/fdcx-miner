@@ -105,6 +105,10 @@ struct CUSettings : public MinerSettings
     unsigned blockSize = 128;
 };
 
+// Share of time the GPU works, percent (--cl-usage)
+constexpr unsigned CL_USAGE_MIN = 10;
+constexpr unsigned CL_USAGE_MAX = 100;
+
 // Holds settings for OpenCL Miner
 struct CLSettings : public MinerSettings
 {
@@ -113,6 +117,8 @@ struct CLSettings : public MinerSettings
     unsigned localWorkSize = 128;
     bool lowCpu = false;  // --cl-low-cpu: sleep to the profiled kernel time between launches, else back-to-back
     const std::atomic<bool>* lowCpuLive = nullptr;  // when set (library), read on every launch instead of lowCpu
+    unsigned usage = CL_USAGE_MAX;  // --cl-usage: below 100 the GPU rests between launches
+    const std::atomic<unsigned>* usageLive = nullptr;  // when set (library), read on every launch instead of usage
 };
 
 // Holds settings for CPU Miner

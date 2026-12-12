@@ -18,6 +18,7 @@ reworked from Ethash to FDCXHash and pointed at a Bitcoin-style chain. See
 * Solo mining via Bitcoin `getblocktemplate` (`gbt://`)
 * Pool mining via Bitcoin Stratum V1 (`stratum+tcp://`)
 * OpenCL device selection; multi-pool failover (repeat `-P`)
+* Slower and quieter mining with `--cl-usage <percent>`, e.g. on a laptop
 
 ## Requirements
 
@@ -46,6 +47,9 @@ fdcxminer -G -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
 # Pool with a worker name (optional .worker suffix labels the rig; payout still
 # goes to the address). Use the same address on every rig to pool earnings:
 fdcxminer -G -P stratum+tcp://<fdcx1 address>.<worker>@pool.feardc.net:3330
+
+# Quieter: the card works half of the time, about half the hashrate
+fdcxminer -G --cl-usage 50 -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
 
 # Solo: mine directly against your own fdcxd node (getblocktemplate)
 fdcxminer -G -P gbt://user:pass@127.0.0.1:3328 --wallet <fdcx1 address>

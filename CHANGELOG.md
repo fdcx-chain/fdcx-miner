@@ -9,6 +9,17 @@ GPL-3.0). This file records what the FDCX fork adds, changes, and removes; upstr
 own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0).
 
 
+## [0.21.0] - 2026-12-12
+
+### Added
+- `--cl-usage <percent>`: the card works that share of the time and rests between its runs, for less heat and fan noise
+- Library: `fdcxminer_set_usage` does the same, also while mining
+
+### Fixed
+- `--cl-low-cpu` on Windows with several GPUs: every GPU sleeps on a timer of its own
+- `--cl-low-cpu` hands each run to the card before it sleeps, some drivers started it only after the sleep (RTX 50 without a monitor)
+
+
 ## [0.20.2] - 2026-12-09
 
 ### Added

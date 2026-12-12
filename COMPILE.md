@@ -122,9 +122,8 @@ Lean build: `-DAPICORE=OFF`.
 
 GPU pacing is chosen at every start, not at build time. By default launches run back-to-back (GPU never idles →
 max/steady hashrate, ~1 full CPU core). `--cl-low-cpu` sleeps between launches to the true profiled kernel time
-(~6% CPU) — lower CPU, but it leaves tiny idle gaps that *may* cost a little hashrate or downclock on some setups
-(esp. headless). Try both on your GPU and compare hashrate; a desktop with a monitor attached, e.g. RTX 4060 Ti,
-is the usual case for `--cl-low-cpu`. `--cl-usage <percent>` is another thing: the GPU itself rests between
+(~6% of one core) at the same hashrate on most cards: an RTX 5060 Ti without a monitor makes 34.5 MH/s both ways.
+Try both on your GPU and compare hashrate. `--cl-usage <percent>` is another thing: the GPU itself rests between
 launches, for less heat and noise at less hashrate; both work together.
 
 ### Build for your own machine (system libraries)

@@ -10,7 +10,7 @@ processor. Give it one connection with `-P` and it runs until you stop it with C
 ## Start
 
 ```sh
-# FDCX pool: your FDCX address is your user name, payouts go to it
+# FearDC Pool: your FDCX address is your user name, payouts go to it
 fdcxminer -G -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
 
 # pool, with a name for this rig (shown on the pool's address page)

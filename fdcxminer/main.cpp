@@ -637,7 +637,7 @@ public:
         cout << "fdcxminer - FDCXHash GPU miner" << endl
              << "minimal usage : fdcxminer [DEVICES_TYPE] [OPTIONS] -P... [-P...]" << endl
              << endl
-             << "Mine on the FDCX pool, payouts go to your FDCX address:" << endl
+             << "Mine on FearDC Pool, payouts go to your FDCX address:" << endl
              << "    fdcxminer -G -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330" << endl
              << endl
              << "Devices type options :" << endl

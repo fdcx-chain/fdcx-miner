@@ -41,7 +41,7 @@ fdcxminer --help
 [USAGE.md](USAGE.md) lists every option with what it does.
 
 ```sh
-# Pool: mine via the FDCX pool (your fdcx1 address is your pool username)
+# Pool: mine via FearDC Pool (your fdcx1 address is your pool username)
 fdcxminer -G -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
 
 # Pool with a worker name (optional .worker suffix labels the rig; payout still

@@ -20,9 +20,11 @@
 
 namespace fdcxtls
 {
+#if defined(_WIN32) || defined(__APPLE__)
 namespace
 {
-// One DER certificate into the store, a copy that is there already counts too
+// One DER certificate into the store, a copy that is there already counts too (system stores of
+// Windows and macOS give DER, Linux bundles are PEM)
 bool addDer(X509_STORE* store, const unsigned char* der, long len)
 {
     X509* cert = d2i_X509(nullptr, &der, len);
@@ -33,6 +35,7 @@ bool addDer(X509_STORE* store, const unsigned char* der, long len)
     return added;
 }
 }  // namespace
+#endif
 
 int loadSystemRoots(SSL_CTX* ctx)
 {

@@ -1,7 +1,7 @@
 # Depends build
 
 The dependency build of fdcx-core (Bitcoin Core's `depends`), with the miner's packages: Boost,
-jsoncpp, and on Linux and Windows the OpenCL headers and loader. It downloads each source, checks it
+jsoncpp, OpenSSL, and on Linux and Windows the OpenCL headers and loader. It downloads each source, checks it
 against the sha256 in `packages/<name>.mk`, builds it as a static library and writes
 `<host>/toolchain.cmake` for the miner. See [description.md](description.md) for how it works and
 [packages.md](packages.md) for how to add packages; [COMPILE.md](../COMPILE.md) has the build lines.

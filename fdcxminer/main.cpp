@@ -243,6 +243,8 @@ public:
         app.add_option("--work-timeout", m_PoolSettings.noWorkTimeout, "")
             ->check(CLI::Range(180, 99999));
 
+        app.add_flag("--tls-noverify", m_PoolSettings.tlsNoVerify, "");
+
         app.add_option("--response-timeout", m_PoolSettings.noResponseTimeout, "")
             ->check(CLI::Range(2, 999));
 
@@ -417,10 +419,6 @@ public:
                 try
                 {
                     std::shared_ptr<URI> uri = std::shared_ptr<URI>(new URI(url));
-                    // the stratum client has no TLS: an encrypted scheme would connect in plain text
-                    if (uri->SecLevel() != dev::SecureLevel::NONE)
-                        throw std::runtime_error("encrypted stratum (" + uri->Scheme() +
-                                                 ") is not supported, use stratum+tcp://");
                     m_PoolSettings.connections.push_back(uri);
                 }
                 catch (const std::exception& _ex)
@@ -865,6 +863,10 @@ public:
                  << "                        If no new work received from pool after this" << endl
                  << "                        amount of time the connection is dropped" << endl
                  << "                        Value expressed in seconds." << endl
+                 << "    --tls-noverify      FLAG Take any certificate of a stratum+tls:// pool" << endl
+                 << "                        Only for a pool with its own certificate you trust," << endl
+                 << "                        anyone between you and the pool can read and change" << endl
+                 << "                        the connection then" << endl
                  << "    --response-timeout  INT[2 .. 999] Default = 2" << endl
                  << "                        If no response from pool to a stratum message " << endl
                  << "                        after this amount of time the connection is dropped"
@@ -966,15 +968,17 @@ public:
                  << "    where 'scheme' can be any of :" << endl
                  << "    " << endl
                  << "    gbt        for getblocktemplate solo mining (against your own fdcxd)" << endl
-                 << "    stratum    for tcp stratum mode (plain tcp, no encryption)" << endl
+                 << "    stratum    for stratum mode, stratum+tcp plain, stratum+tls encrypted" << endl
                  << endl
-                 << "    Example 1 (pool): -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330" << endl
+                 << "    Example 1 (pool, TLS): -P stratum+tls://<fdcx1 address>@pool.feardc.net:3331" << endl
                  << "    Example 2 (pool, named worker): "
-                    "-P stratum+tcp://<fdcx1 address>.miner1@pool.feardc.net:3330"
+                    "-P stratum+tls://<fdcx1 address>.miner1@pool.feardc.net:3331"
                  << endl
-                 << "    Example 3 (solo): -P gbt://user:pass@127.0.0.1:3328 --wallet <fdcx1 address>" << endl
-                 << "    Example 4 (testnet pool): "
-                    "-P stratum+tcp://<tfdcx1 address>@testnet-pool.feardc.net:13330"
+                 << "    Example 3 (pool, plain tcp): -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330"
+                 << endl
+                 << "    Example 4 (solo): -P gbt://user:pass@127.0.0.1:3328 --wallet <fdcx1 address>" << endl
+                 << "    Example 5 (testnet pool): "
+                    "-P stratum+tls://<tfdcx1 address>@testnet-pool.feardc.net:13331"
                  << endl
                  << "    Example 5 (testnet solo): -P gbt://user:pass@127.0.0.1:13328 --wallet <tfdcx1 address>"
                  << endl
@@ -1037,10 +1041,10 @@ public:
                  << "    Transport variants :" << endl
                  << endl
                  << "        tcp         Unencrypted tcp connection" << endl
-                 << "        tls         Encrypted tcp connection (including deprecated TLS 1.1)"
-                 << endl
-                 << "        tls12       Encrypted tcp connection with TLS 1.2" << endl
-                 << "        ssl         Encrypted tcp connection with TLS 1.2" << endl
+                 << "        tls         Encrypted connection with TLS 1.2 or newer, the pool" << endl
+                 << "                    certificate is checked against the root certificates" << endl
+                 << "                    of the system (see --tls-noverify)" << endl
+                 << "        tls12, ssl  Same as tls" << endl
                  << endl;
         }
     }

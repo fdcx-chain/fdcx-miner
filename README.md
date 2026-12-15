@@ -16,7 +16,7 @@ reworked from Ethash to FDCXHash and pointed at a Bitcoin-style chain. See
 * On-GPU DAG generation, no DAG files on disk — FDCXHash's seed is fixed, so the dataset is
   built **once at startup** (no epochs)
 * Solo mining via Bitcoin `getblocktemplate` (`gbt://`)
-* Pool mining via Bitcoin Stratum V1 (`stratum+tcp://`)
+* Pool mining via Bitcoin Stratum V1, plain (`stratum+tcp://`) or TLS (`stratum+tls://`)
 * OpenCL device selection; multi-pool failover (repeat `-P`)
 * Slower and quieter mining with `--cl-usage <percent>`, e.g. on a laptop
 
@@ -42,23 +42,27 @@ fdcxminer --help
 
 ```sh
 # Pool: mine via FearDC Pool (your fdcx1 address is your pool username)
+fdcxminer -G -P stratum+tls://<fdcx1 address>@pool.feardc.net:3331
+
+# Pool without TLS
 fdcxminer -G -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
 
 # Pool with a worker name (optional .worker suffix labels the rig; payout still
 # goes to the address). Use the same address on every rig to pool earnings:
-fdcxminer -G -P stratum+tcp://<fdcx1 address>.<worker>@pool.feardc.net:3330
+fdcxminer -G -P stratum+tls://<fdcx1 address>.<worker>@pool.feardc.net:3331
 
 # Quieter: the card works half of the time, about half the hashrate
-fdcxminer -G --cl-usage 50 -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
+fdcxminer -G --cl-usage 50 -P stratum+tls://<fdcx1 address>@pool.feardc.net:3331
 
 # Solo: mine directly against your own fdcxd node (getblocktemplate)
 fdcxminer -G -P gbt://user:pass@127.0.0.1:3328 --wallet <fdcx1 address>
 
 # Testnet: pool and solo
-fdcxminer -G -P stratum+tcp://<tfdcx1 address>@testnet-pool.feardc.net:13330
+fdcxminer -G -P stratum+tls://<tfdcx1 address>@testnet-pool.feardc.net:13331
 fdcxminer -G -P gbt://user:pass@127.0.0.1:13328 --wallet <tfdcx1 address>
 
-# Stratum is plain tcp; encrypted schemes (stratums://, stratum+tls://) are refused.
+# stratum+tls:// checks the pool certificate against the root certificates of the system,
+# --tls-noverify takes any certificate (a pool with its own certificate).
 ```
 
 ## Build

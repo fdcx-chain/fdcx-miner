@@ -6,16 +6,19 @@
     notify / submit) against ckpool-family pools. On mining.notify it assembles the
     coinbase (coinb1 + extranonce1 + extranonce2 + coinb2), folds the merkle branches,
     builds the serialized 80-byte header and feeds it to the Farm as a WorkPackage;
-    on a solution it sends mining.submit. Plain TCP only (no TLS).
+    on a solution it sends mining.submit. Plain TCP, or TLS 1.2 and newer with the pool
+    certificate checked against the root certificates of the system (stratum+tls://).
 */
 #pragma once
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include <boost/asio.hpp>
+#include <boost/asio/ssl.hpp>
 #include <boost/bind/bind.hpp>
 #include <boost/lockfree/queue.hpp>
 
@@ -32,7 +35,7 @@ using namespace fdcx;
 class FdcxStratumClient : public PoolClient
 {
 public:
-    FdcxStratumClient(int worktimeout, int responsetimeout);
+    FdcxStratumClient(int worktimeout, int responsetimeout, bool tlsNoVerify);
     ~FdcxStratumClient();
 
     void connect() override;
@@ -54,6 +57,11 @@ private:
     void handle_resolve(
         const boost::system::error_code& ec, boost::asio::ip::tcp::resolver::results_type results);
     void handle_connect(const boost::system::error_code& ec);
+    void startTls();
+    void handle_handshake(const boost::system::error_code& ec);
+    void handshake_timer_elapsed(const boost::system::error_code& ec);
+    void startSession();
+    void writeBuffer();
     void recv();
     void onRecv(const boost::system::error_code& ec, std::size_t bytes_transferred);
     void send(const std::string& line);
@@ -98,6 +106,13 @@ private:
 
     dev::fdcx::WorkPackage m_current;
     std::chrono::steady_clock::time_point m_current_tstamp;
+
+    // tls: one context per client, a new stream on the socket for every connection; handlers
+    // keep the stream they were started on, a disconnect never frees it under them
+    bool m_tlsNoVerify;
+    std::atomic<bool> m_handshaking = {false};
+    std::unique_ptr<boost::asio::ssl::context> m_sslContext;
+    std::shared_ptr<boost::asio::ssl::stream<boost::asio::ip::tcp::socket&>> m_ssl;
 
     // io
     boost::asio::strand<boost::asio::io_context::executor_type> m_io_strand;

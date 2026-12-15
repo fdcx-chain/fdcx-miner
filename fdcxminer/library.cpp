@@ -252,9 +252,6 @@ FDCXMINER_EXPORT int FDCXMINER_CALL fdcxminer_start(
     {
         PoolSettings poolSettings;
         shared_ptr<URI> uri(new URI(pool ? pool : ""));
-        // the stratum client has no TLS: an encrypted scheme would connect in plain text
-        if (uri->SecLevel() != dev::SecureLevel::NONE)
-            throw runtime_error("Encrypted stratum (" + uri->Scheme() + ") is not supported, use stratum+tcp://");
         poolSettings.connections.push_back(uri);
 
         string payout = wallet ? wallet : "";

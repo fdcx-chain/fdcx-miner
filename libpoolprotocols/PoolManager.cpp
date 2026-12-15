@@ -437,7 +437,8 @@ void PoolManager::rotateConnect()
 
         if (m_Settings.connections.at(m_activeConnectionIdx)->Family() == ProtocolFamily::STRATUM)
             p_client = std::unique_ptr<PoolClient>(
-                new FdcxStratumClient(m_Settings.noWorkTimeout, m_Settings.noResponseTimeout));
+                new FdcxStratumClient(m_Settings.noWorkTimeout, m_Settings.noResponseTimeout,
+                    m_Settings.tlsNoVerify));
         if (m_Settings.connections.at(m_activeConnectionIdx)->Family() == ProtocolFamily::SIMULATION)
             p_client = std::unique_ptr<PoolClient>(new SimulateClient(m_Settings.benchmarkBlock));
         if (m_Settings.connections.at(m_activeConnectionIdx)->Family() == ProtocolFamily::GBT)

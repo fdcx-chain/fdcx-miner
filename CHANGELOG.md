@@ -11,7 +11,12 @@ own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0)
 
 ## [0.21.1] - 2026-12-15
 
+### Added
+- TLS: `stratum+tls://` (also `stratum+ssl://`) connects with TLS 1.2 or newer and checks the pool certificate and its name against the root certificates of the system; FearDC Pool takes TLS 1.3 on port 3331
+- `--tls-noverify`: takes any certificate of a TLS pool, for a pool with its own certificate
+
 ### Fixed
+- A pool name with IPv6 and IPv4 addresses connects over IPv4 when IPv6 fails
 - A GPU done with all nonces of its share of a job gets the job with the next extranonce, instead of searching nonces of another GPU or its own again (duplicate shares on fast GPUs)
 
 

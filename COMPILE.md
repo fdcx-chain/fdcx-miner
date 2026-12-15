@@ -1,7 +1,7 @@
 # Building fdcxminer
 
 The miner runs where the GPU is. Release builds for **Linux** (x86_64 and arm64), **Windows** and **macOS (Apple Silicon)**
-are made on Linux with `depends/`, the way fdcx-core builds: `depends` downloads Boost, jsoncpp and the
+are made on Linux with `depends/`, the way fdcx-core builds: `depends` downloads Boost, jsoncpp, OpenSSL and the
 OpenCL headers and loader, checks each file against its sha256, builds them as static libraries and writes
 a CMake toolchain file. The miner links only those, so the program and the library need nothing of them
 on the user's system.
@@ -128,13 +128,13 @@ launches, for less heat and noise at less hashrate; both work together.
 
 ### Build for your own machine (system libraries)
 
-Without the toolchain file CMake takes Boost, jsoncpp and OpenCL from the system, for a miner that
+Without the toolchain file CMake takes Boost, jsoncpp, OpenSSL and OpenCL from the system, for a miner that
 runs where it was built. Linux (Debian/Ubuntu):
 
 ```bash
 sudo apt install build-essential cmake ninja-build \
                  libboost-dev libboost-system-dev libboost-filesystem-dev libboost-thread-dev \
-                 libjsoncpp-dev ocl-icd-opencl-dev opencl-headers
+                 libjsoncpp-dev libssl-dev ocl-icd-opencl-dev opencl-headers
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ```
@@ -143,7 +143,7 @@ Windows, MSYS2 MINGW64 shell (https://www.msys2.org), the program then runs from
 
 ```bash
 pacman -S --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja \
-                   mingw-w64-x86_64-boost mingw-w64-x86_64-jsoncpp \
+                   mingw-w64-x86_64-boost mingw-w64-x86_64-jsoncpp mingw-w64-x86_64-openssl \
                    mingw-w64-x86_64-opencl-icd mingw-w64-x86_64-opencl-headers
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
@@ -157,13 +157,13 @@ The networking uses the current Boost.Asio API (`io_context`, `make_address`,
 Solo (against your own `fdcxd` node) or pooled:
 
 ```bash
-# pool (stratum, plain tcp)
-fdcxminer -G -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330
+# pool (stratum with TLS; stratum+tcp:// on port 3330 without)
+fdcxminer -G -P stratum+tls://<fdcx1 address>@pool.feardc.net:3331
 
 # solo — needs your fdcxd RPC creds + payout address
 fdcxminer -G -P gbt://user:pass@127.0.0.1:3328 --wallet <fdcx1 address>
 
-# testnet: testnet-pool.feardc.net:13330, solo RPC 13328, tfdcx1 addresses
+# testnet: testnet-pool.feardc.net:13331 (TLS) or 13330, solo RPC 13328, tfdcx1 addresses
 ```
 
 `fdcxminer -H con` lists connection URL forms; `-H cl` lists OpenCL device options.

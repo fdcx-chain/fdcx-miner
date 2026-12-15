@@ -42,12 +42,16 @@ if(DEVBUILD)
 endif()
 
 # ---- dependencies -------------------------------------------------------------
-# Release builds take Boost, jsoncpp and the OpenCL headers and loader from depends
+# Release builds take Boost, jsoncpp, OpenSSL and the OpenCL headers and loader from depends
 # (--toolchain depends/<host>/toolchain.cmake), which holds them as static libraries only;
 # without the toolchain they come from the system.
 find_package(Boost CONFIG REQUIRED COMPONENTS system filesystem thread)
 find_package(jsoncpp CONFIG REQUIRED)
 set(JSONCPP_LIBRARIES JsonCpp::JsonCpp)
+# OpenSSL for stratum+tls://, linked in: the program that loads libfdcxminer may have its own
+# OpenSSL loaded already
+set(OPENSSL_USE_STATIC_LIBS TRUE)
+find_package(OpenSSL 3.0 REQUIRED)
 
 # CLI11 is vendored as a single header (CLI/CLI.hpp); OpenCL is found in libfdcxhash-cl.
 # FDCXHash (the PoW) is built from the fdcx-hash submodule.

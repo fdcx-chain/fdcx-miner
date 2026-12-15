@@ -14,6 +14,7 @@
 #include <ostream>
 
 #include "FdcxStratumClient.h"
+#include "TlsRoots.h"
 #include "../FdcxUtil.h"
 
 using namespace std;
@@ -23,9 +24,13 @@ using namespace fdcxutil;  // FDCX serialization / hashing helpers (../FdcxUtil.
 using namespace boost::placeholders;
 using boost::asio::ip::tcp;
 
-FdcxStratumClient::FdcxStratumClient(int worktimeout, int /*responsetimeout*/)
+// seconds a TLS handshake may take after the TCP connection is up
+static const int TLS_HANDSHAKE_TIMEOUT = 10;
+
+FdcxStratumClient::FdcxStratumClient(int worktimeout, int /*responsetimeout*/, bool tlsNoVerify)
   : PoolClient(),
     m_worktimeout(worktimeout),
+    m_tlsNoVerify(tlsNoVerify),
     m_io_strand(boost::asio::make_strand(g_io_service)),
     m_socket(g_io_service),
     m_resolver(g_io_service),
@@ -84,6 +89,7 @@ void FdcxStratumClient::disconnect()
     m_connected.store(false, std::memory_order_relaxed);
     m_connecting.store(false, std::memory_order_relaxed);
     m_txPending.store(false, std::memory_order_relaxed);
+    m_handshaking.store(false, std::memory_order_relaxed);
 
     boost::system::error_code ec;
     m_workloop_timer.cancel();
@@ -142,26 +148,13 @@ void FdcxStratumClient::handle_connect(const boost::system::error_code& ec)
         boost::system::error_code no_delay_ec;
         m_socket.set_option(boost::asio::ip::tcp::no_delay(true), no_delay_ec);
 
-        m_connected.store(true, std::memory_order_relaxed);
-        m_connecting.store(false, std::memory_order_relaxed);
-        m_session = unique_ptr<Session>(new Session);
-        m_current_tstamp = std::chrono::steady_clock::now();
-
-        recv();
-        sendSubscribe();
-
-        // Start the farm now (mirrors the solo client): the miners must exist BEFORE the
-        // first mining.notify, so the epoch transition (-1 -> 0) in Farm::setWork pushes
-        // the DAG context to them. If we waited until authorize, the first job would set
-        // the epoch with no miners present and later same-epoch jobs never call setEpoch
-        // -> DAG size 0 -> crash. Shares are still gated on isAuthorized() in submitSolution.
-        if (m_onConnected)
-            m_onConnected();
-
-        // Watchdog: drop the connection if no work arrives within the work timeout.
-        m_workloop_timer.expires_after(std::chrono::milliseconds(m_workloop_interval));
-        m_workloop_timer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
-            &FdcxStratumClient::workloop_timer_elapsed, this, boost::asio::placeholders::error)));
+        if (m_conn->SecLevel() != dev::SecureLevel::NONE)
+        {
+            startTls();
+            return;
+        }
+        m_ssl.reset();
+        startSession();
     }
     else
     {
@@ -169,17 +162,151 @@ void FdcxStratumClient::handle_connect(const boost::system::error_code& ec)
         {
             cwarn << "Error connecting to " << m_conn->Host() << ":" << toString(m_conn->Port())
                   << " : " << ec.message();
+            // the socket was opened for the address family of this endpoint, the next one may
+            // be of the other family (IPv6 then IPv4)
+            boost::system::error_code close_ec;
+            m_socket.close(close_ec);
             m_endpoints.pop();
             begin_connect();
         }
     }
 }
 
+void FdcxStratumClient::startTls()
+{
+    namespace ssl = boost::asio::ssl;
+
+    if (!m_sslContext)
+    {
+        m_sslContext.reset(new ssl::context(ssl::context::tls_client));
+        SSL_CTX_set_min_proto_version(m_sslContext->native_handle(), TLS1_2_VERSION);
+        if (!m_tlsNoVerify && fdcxtls::loadSystemRoots(m_sslContext->native_handle()) == 0)
+            cwarn << "No root certificates found on this system, the certificate of "
+                  << m_conn->Host() << " can not be checked";
+    }
+
+    m_ssl = std::make_shared<ssl::stream<tcp::socket&>>(m_socket, *m_sslContext);
+    if (m_conn->HostNameType() == dev::UriHostNameType::Dns ||
+        m_conn->HostNameType() == dev::UriHostNameType::Basic)
+        SSL_set_tlsext_host_name(m_ssl->native_handle(), m_conn->Host().c_str());
+    if (m_tlsNoVerify)
+        m_ssl->set_verify_mode(ssl::verify_none);
+    else
+    {
+        // OpenSSL checks the name (or address) in the certificate, a wrong one fails with its reason
+        m_ssl->set_verify_mode(ssl::verify_peer);
+        if (m_conn->HostNameType() == dev::UriHostNameType::Dns ||
+            m_conn->HostNameType() == dev::UriHostNameType::Basic)
+            X509_VERIFY_PARAM_set1_host(SSL_get0_param(m_ssl->native_handle()), m_conn->Host().c_str(), 0);
+        else
+            X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(m_ssl->native_handle()), m_conn->Host().c_str());
+    }
+
+    m_handshaking.store(true, std::memory_order_relaxed);
+    m_workloop_timer.expires_after(std::chrono::seconds(TLS_HANDSHAKE_TIMEOUT));
+    m_workloop_timer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
+        &FdcxStratumClient::handshake_timer_elapsed, this, boost::asio::placeholders::error)));
+
+    auto stream = m_ssl;
+    stream->async_handshake(ssl::stream_base::client,
+        boost::asio::bind_executor(m_io_strand, [this, stream](const boost::system::error_code& ec) {
+            (void)stream;  // kept alive until the handshake ends
+            handle_handshake(ec);
+        }));
+}
+
+void FdcxStratumClient::handshake_timer_elapsed(const boost::system::error_code& ec)
+{
+    if (ec || !m_handshaking.load(std::memory_order_relaxed))
+        return;
+    cwarn << "TLS handshake with " << m_conn->Host() << ":" << toString(m_conn->Port())
+          << " got no answer in " << TLS_HANDSHAKE_TIMEOUT << " seconds";
+    disconnect();
+}
+
+void FdcxStratumClient::handle_handshake(const boost::system::error_code& ec)
+{
+    if (!m_handshaking.exchange(false, std::memory_order_relaxed))
+        return;  // timed out or disconnected meanwhile
+    m_workloop_timer.cancel();
+
+    if (ec)
+    {
+        std::string why = ec.message();
+        long verify = SSL_get_verify_result(m_ssl->native_handle());
+        if (verify != X509_V_OK)
+            why = std::string("certificate not accepted: ") + X509_verify_cert_error_string(verify) +
+                  " (--tls-noverify skips this check)";
+        cwarn << "TLS handshake with " << m_conn->Host() << ":" << toString(m_conn->Port())
+              << " failed: " << why;
+        disconnect();
+        return;
+    }
+
+    cnote << "Connected to " << m_conn->Host() << " with " << SSL_get_version(m_ssl->native_handle())
+          << " " << SSL_get_cipher_name(m_ssl->native_handle())
+          << (m_tlsNoVerify ? ", certificate not checked" : "");
+    startSession();
+}
+
+void FdcxStratumClient::startSession()
+{
+    m_connected.store(true, std::memory_order_relaxed);
+    m_connecting.store(false, std::memory_order_relaxed);
+    m_session = unique_ptr<Session>(new Session);
+    m_current_tstamp = std::chrono::steady_clock::now();
+
+    recv();
+    sendSubscribe();
+
+    // Start the farm now (mirrors the solo client): the miners must exist BEFORE the
+    // first mining.notify, so the epoch transition (-1 -> 0) in Farm::setWork pushes
+    // the DAG context to them. If we waited until authorize, the first job would set
+    // the epoch with no miners present and later same-epoch jobs never call setEpoch
+    // -> DAG size 0 -> crash. Shares are still gated on isAuthorized() in submitSolution.
+    if (m_onConnected)
+        m_onConnected();
+
+    // Watchdog: drop the connection if no work arrives within the work timeout.
+    m_workloop_timer.expires_after(std::chrono::milliseconds(m_workloop_interval));
+    m_workloop_timer.async_wait(boost::asio::bind_executor(m_io_strand, boost::bind(
+        &FdcxStratumClient::workloop_timer_elapsed, this, boost::asio::placeholders::error)));
+}
+
 void FdcxStratumClient::recv()
 {
+    if (m_ssl)
+    {
+        auto stream = m_ssl;
+        async_read_until(*stream, m_recvBuffer, "\n",
+            boost::asio::bind_executor(m_io_strand,
+                [this, stream](const boost::system::error_code& ec, std::size_t n) {
+                    (void)stream;  // kept alive until the read ends
+                    onRecv(ec, n);
+                }));
+        return;
+    }
     async_read_until(m_socket, m_recvBuffer, "\n",
         boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxStratumClient::onRecv, this,
             boost::asio::placeholders::error, boost::asio::placeholders::bytes_transferred)));
+}
+
+void FdcxStratumClient::writeBuffer()
+{
+    if (m_ssl)
+    {
+        auto stream = m_ssl;
+        async_write(*stream, m_sendBuffer,
+            boost::asio::bind_executor(m_io_strand,
+                [this, stream](const boost::system::error_code& ec, std::size_t) {
+                    (void)stream;  // kept alive until the write ends
+                    onSend(ec);
+                }));
+        return;
+    }
+    async_write(m_socket, m_sendBuffer,
+        boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxStratumClient::onSend, this,
+            boost::asio::placeholders::error)));
 }
 
 void FdcxStratumClient::onRecv(const boost::system::error_code& ec, std::size_t)
@@ -225,9 +352,7 @@ void FdcxStratumClient::send(const std::string& line)
         if (g_logOptions & LOG_JSON)
             cnote << " >> " << *next;
         delete next;
-        async_write(m_socket, m_sendBuffer,
-            boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxStratumClient::onSend, this,
-                boost::asio::placeholders::error)));
+        writeBuffer();
     }));
 }
 
@@ -253,9 +378,7 @@ void FdcxStratumClient::onSend(const boost::system::error_code& ec)
         if (g_logOptions & LOG_JSON)
             cnote << " >> " << *next;
         delete next;
-        async_write(m_socket, m_sendBuffer,
-            boost::asio::bind_executor(m_io_strand, boost::bind(&FdcxStratumClient::onSend, this,
-                boost::asio::placeholders::error)));
+        writeBuffer();
     }
 }
 

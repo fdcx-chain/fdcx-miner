@@ -54,6 +54,14 @@ PoolManager::PoolManager(PoolSettings _settings)
         return false;
     });
 
+    Farm::f().onNewWorkNeeded([&]() {
+        // From a miner thread; the client is replaced on this strand (rotateConnect)
+        boost::asio::post(g_io_service, boost::asio::bind_executor(m_io_strand, [this]() {
+            if (p_client && p_client->isConnected())
+                p_client->rollWork();
+        }));
+    });
+
 
     DEV_BUILD_LOG_PROGRAMFLOW(cnote, "PoolManager::PoolManager() end");
 }

@@ -46,6 +46,7 @@ public:
 
     void submitHashrate(uint64_t const& rate, string const& id) override;
     void submitSolution(const dev::fdcx::Solution& solution) override;
+    void rollWork() override;
 
 private:
     // transport

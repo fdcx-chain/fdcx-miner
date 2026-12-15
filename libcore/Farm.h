@@ -187,6 +187,7 @@ public:
 
     using SolutionFound = std::function<void(const Solution&)>;
     using MinerRestart = std::function<void()>;
+    using NewWorkNeeded = std::function<void()>;
 
     /**
      * @brief Provides a valid header based upon that received previously with setWork().
@@ -197,6 +198,11 @@ public:
     void onSolutionFound(SolutionFound const& _handler) { m_onSolutionFound = _handler; }
 
     void onMinerRestart(MinerRestart const& _handler) { m_onMinerRestart = _handler; }
+    /**
+     * @brief The pool client builds the current job again with the next extranonce, when a
+     * miner searched all nonces of its range
+     */
+    void onNewWorkNeeded(NewWorkNeeded const& _handler) { m_onNewWorkNeeded = _handler; }
 
     /**
      * @brief Gets the actual start nonce of the segment picked by the farm
@@ -242,6 +248,12 @@ public:
      */
     void submitProof(Solution const& _s) override;
 
+    /**
+     * @brief Called from a Miner that searched all nonces of its range of this job.
+     * @param _header The job.
+     */
+    void nonceRangeDone(h256 const& _header) override;
+
 private:
     std::atomic<bool> m_paused = {false};
 
@@ -265,6 +277,8 @@ private:
 
     SolutionFound m_onSolutionFound;
     MinerRestart m_onMinerRestart;
+    NewWorkNeeded m_onNewWorkNeeded;
+    h256 m_rangeDoneHeader;  // job whose next extranonce was asked for, one ask per job
 
     FarmSettings m_Settings;  // Own Farm Settings
     CUSettings m_CUSettings;  // Cuda settings passed to CUDA Miner instantiator
@@ -278,10 +292,8 @@ private:
     string m_pool_addresses;
 
     // StartNonce (non-NiceHash Mode) and
-    // segment width assigned to each GPU as exponent of 2
-    // considering an average block time of 15 seconds
-    // a single device GPU should need a speed of 286 Mh/s
-    // before it consumes the whole 2^32 segment
+    // segment width assigned to each GPU as exponent of 2;
+    // a GPU done with its segment asks for the job with the next extranonce (nonceRangeDone)
     uint64_t m_nonce_scrambler;
     unsigned int m_nonce_segment_with = 32;
 

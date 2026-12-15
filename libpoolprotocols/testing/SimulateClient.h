@@ -28,11 +28,13 @@ public:
 
     void submitHashrate(uint64_t const& rate, string const& id) override;
     void submitSolution(const Solution& solution) override;
+    void rollWork() override;
 
 private:
 
     void workLoop() override;
     unsigned m_block;
+    WorkPackage m_current;  // the fake job
     std::chrono::steady_clock::time_point m_start_time;
 
     float hr_alpha = 0.45f;

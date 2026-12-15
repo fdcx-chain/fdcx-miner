@@ -74,6 +74,8 @@ public:
     virtual void disconnect() = 0;
     virtual void submitHashrate(uint64_t const& rate, string const& id) = 0;
     virtual void submitSolution(const Solution& solution) = 0;
+    // Builds the current job again with the next extranonce, when the miners searched all its nonces
+    virtual void rollWork() {}
     virtual bool isConnected() { return m_connected.load(memory_order_relaxed); }
     virtual bool isPendingState() { return false; }
 

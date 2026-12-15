@@ -74,6 +74,16 @@ void SimulateClient::submitSolution(const Solution& solution)
     }
 }
 
+void SimulateClient::rollWork()
+{
+    // Another fake job, the miners search their whole ranges again; called after the first
+    // job went to the miners, so m_current is set
+    if (!m_session || !m_onWorkReceived)
+        return;
+    m_current.header = h256::random();
+    m_onWorkReceived(m_current);
+}
+
 // Handles all logic here
 void SimulateClient::workLoop()
 {
@@ -83,13 +93,12 @@ void SimulateClient::workLoop()
     // ref: https://en.wikipedia.org/wiki/Moving_average#Exponential_moving_average
 
 
-    WorkPackage current;
-    current.seed = h256::random();  // We don't actually need a real seed as the epoch
-                                    // is calculated upon block number (see poolmanager)
-    current.header = h256::random();
-    current.block = m_block;
-    current.boundary = h256(dev::getTargetFromDiff(1));
-    m_onWorkReceived(current);  // submit new fake job
+    m_current.seed = h256::random();  // We don't actually need a real seed as the epoch
+                                      // is calculated upon block number (see poolmanager)
+    m_current.header = h256::random();
+    m_current.block = m_block;
+    m_current.boundary = h256(dev::getTargetFromDiff(1));
+    m_onWorkReceived(m_current);  // submit new fake job
 
     while (m_session)
     {

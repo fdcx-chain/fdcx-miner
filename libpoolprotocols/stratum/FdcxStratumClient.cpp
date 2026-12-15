@@ -575,6 +575,20 @@ void FdcxStratumClient::submitSolution(const Solution& solution)
     send(msg);
 }
 
+void FdcxStratumClient::rollWork()
+{
+    // Same job with the next extranonce2 (buildWork rolls it), the pool takes shares of any
+    // extranonce2; on the io strand like the notify that set the job
+    boost::asio::post(g_io_service, boost::asio::bind_executor(m_io_strand, [this]() {
+        if (!m_haveJob || !isConnected())
+            return;
+        // A rolled job is no word from the pool, the work timeout still counts from the last one
+        auto tstamp = m_current_tstamp;
+        buildWork(false);
+        m_current_tstamp = tstamp;
+    }));
+}
+
 void FdcxStratumClient::submitHashrate(uint64_t const&, string const&)
 {
     // ckpool infers hashrate from shares; no explicit submit needed.

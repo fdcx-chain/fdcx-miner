@@ -344,6 +344,12 @@ public:
     virtual uint64_t get_nonce_scrambler() = 0;
     virtual unsigned get_segment_width() = 0;
 
+    /**
+     * @brief Called from a Miner that searched all nonces of its range of this job.
+     * @param _header The job.
+     */
+    virtual void nonceRangeDone(h256 const& _header) = 0;
+
 private:
     static FarmFace* m_this;
 };

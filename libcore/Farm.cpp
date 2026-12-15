@@ -470,6 +470,22 @@ void Farm::setTStartTStop(unsigned tstart, unsigned tstop)
     m_Settings.tempStop = tstop;
 }
 
+void Farm::nonceRangeDone(h256 const& _header)
+{
+    {
+        Guard l(x_minerWork);
+
+        // The first miner done with this job asks; a newer job is already on its way to the
+        // miners, and the new job gives every miner a whole range again
+        if (_header != m_currentWp.header || _header == m_rangeDoneHeader)
+            return;
+        m_rangeDoneHeader = _header;
+    }
+
+    if (m_onNewWorkNeeded)
+        m_onNewWorkNeeded();
+}
+
 void Farm::submitProof(Solution const& _s)
 {
     boost::asio::post(g_io_service, boost::asio::bind_executor(m_io_strand, boost::bind(&Farm::submitProofAsync, this, _s)));

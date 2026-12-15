@@ -386,13 +386,15 @@ void FdcxSoloClient::buildWork(Json::Value& tmpl)
         }
     }
 
-    // Only emit new work on a new block to mine on, or after a refresh interval (keeps
-    // the timestamp fresh and re-rolls extranonce without restarting the nonce sweep each poll).
+    // Only emit new work on a new block to mine on, after a refresh interval (keeps the
+    // timestamp fresh and re-rolls extranonce without restarting the nonce sweep each poll),
+    // or when the miners searched all nonces of the job (rollWork).
     auto now = std::chrono::steady_clock::now();
     bool newBlock = (prevhash != m_lastPrevHash);
     bool stale = std::chrono::duration_cast<std::chrono::seconds>(now - m_lastBuild).count() >= 20;
-    if (!newBlock && !stale && (bool)m_current)
+    if (!newBlock && !stale && !m_rollWork && (bool)m_current)
         return;
+    m_rollWork = false;
 
     uint32_t bits = (uint32_t)strtoul(bitsHex.c_str(), nullptr, 16);
     auto tgtBE = fromHexStr(targetHex);  // 32 bytes big-endian
@@ -484,6 +486,17 @@ void FdcxSoloClient::submitSolution(const Solution& solution)
 
     cnote << "Submitting block for height " << solution.work.block << " (nonce 0x" << toHex(nonce)
           << ")";
+}
+
+void FdcxSoloClient::rollWork()
+{
+    // A fresh template builds the job again with the next extranonce
+    boost::asio::post(g_io_service, boost::asio::bind_executor(m_io_strand, [this]() {
+        if (!(bool)m_current)
+            return;
+        m_rollWork = true;
+        requestTemplate();
+    }));
 }
 
 void FdcxSoloClient::submitHashrate(uint64_t const&, string const&)

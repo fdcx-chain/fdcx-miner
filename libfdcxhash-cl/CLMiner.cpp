@@ -345,6 +345,11 @@ void CLMiner::workLoop()
 
     uint64_t startNonce = 0;
 
+    // Nonces of this miner's range of the current job not searched yet; asked: the job with
+    // the next extranonce was asked for
+    uint64_t rangeLeft = 0;
+    bool rangeAsked = false;
+
     // The work package currently processed by GPU.
     WorkPackage current;
 
@@ -481,6 +486,10 @@ void CLMiner::workLoop()
 
                 startNonce = w.startNonce;
 
+                // The kernel takes 32-bit nonces, the farm splits them among its miners
+                rangeLeft = (uint64_t)1 << std::min(Farm::f().get_segment_width(), 32u);
+                rangeAsked = false;
+
                 // Upload the 80-byte header and zero the results count.
                 m_queue[0].enqueueWriteBuffer(m_header[0], CL_FALSE, 0, 80, w.header80.data());
                 m_queue[0].enqueueWriteBuffer(
@@ -496,6 +505,27 @@ void CLMiner::workLoop()
                                  .count()
                           << " us.";
 #endif
+            }
+
+            // COOP work-items per hash, so a launch covers globalWorkSize/COOP nonces.
+            const uint64_t launchNonces = m_settings.globalWorkSize / COOP;
+
+            // A launch past the end of the range would search nonces of the next miner, or its
+            // own again after the 32-bit wrap: ask once for the job with the next extranonce and
+            // wait for it. Short waits, a new job may come between the check and the wait.
+            if (rangeLeft < launchNonces)
+            {
+                reportResults();
+                if (!rangeAsked)
+                {
+                    rangeAsked = true;
+                    Farm::f().nonceRangeDone(w.header);
+                }
+                boost::system_time const timeout =
+                    boost::get_system_time() + boost::posix_time::milliseconds(100);
+                boost::mutex::scoped_lock l(x_work);
+                m_new_work_signal.timed_wait(l, timeout);
+                continue;
             }
 
             // Run the kernel (arg 0 = start nonce; header/dag/results are persistent args).
@@ -519,9 +549,9 @@ void CLMiner::workLoop()
 
             current = w;  // kernel now processing newest work
             current.startNonce = startNonce;
-            // COOP work-items per hash, so this launch covered globalWorkSize/COOP nonces.
-            startNonce += m_settings.globalWorkSize / COOP;
-            updateHashRate(m_settings.globalWorkSize / COOP, 1);
+            startNonce += launchNonces;
+            rangeLeft -= launchNonces;
+            updateHashRate((uint32_t)launchNonces, 1);
         }
 
         if (m_queue.size())

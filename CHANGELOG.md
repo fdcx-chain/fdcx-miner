@@ -9,6 +9,12 @@ GPL-3.0). This file records what the FDCX fork adds, changes, and removes; upstr
 own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0).
 
 
+## [0.21.1] - 2026-12-15
+
+### Fixed
+- A GPU done with all nonces of its share of a job gets the job with the next extranonce, instead of searching nonces of another GPU or its own again (duplicate shares on fast GPUs)
+
+
 ## [0.21.0] - 2026-12-12
 
 ### Added

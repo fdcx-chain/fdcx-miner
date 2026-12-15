@@ -39,6 +39,7 @@ public:
 
     void submitHashrate(uint64_t const& rate, string const& id) override;
     void submitSolution(const dev::fdcx::Solution& solution) override;
+    void rollWork() override;
 
 private:
     // async HTTP JSON-RPC transport
@@ -68,6 +69,7 @@ private:
     std::string m_lastSubmittedJob;         // submit only one block per job (low-diff flood guard)
     std::string m_lastFeeWarn;              // block and fees of the last fee warning, printed once each
     uint32_t m_extranonce = 0;
+    bool m_rollWork = false;                // next template builds a job even when nothing changed
     std::chrono::steady_clock::time_point m_lastBuild;
     std::chrono::steady_clock::time_point m_current_tstamp;
 

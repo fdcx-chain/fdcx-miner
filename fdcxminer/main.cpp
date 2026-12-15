@@ -636,7 +636,7 @@ public:
              << "minimal usage : fdcxminer [DEVICES_TYPE] [OPTIONS] -P... [-P...]" << endl
              << endl
              << "Mine on FearDC Pool, payouts go to your FDCX address:" << endl
-             << "    fdcxminer -G -P stratum+tcp://<fdcx1 address>@pool.feardc.net:3330" << endl
+             << "    fdcxminer -G -P stratum+tls://<fdcx1 address>@pool.feardc.net:3331" << endl
              << endl
              << "Devices type options :" << endl
              << endl
@@ -992,9 +992,9 @@ public:
                  << endl
                  << "    you need to further escape those backticks with backslash." << endl
                  << endl
-                 << "    Example : -P stratum+tcp://\\`account.121\\`.miner1:x@pool.feardc.net:3330"
+                 << "    Example : -P stratum+tls://\\`account.121\\`.miner1:x@pool.feardc.net:3331"
                  << endl
-                 << "    Example : -P stratum+tcp://account%2e121.miner1:x@pool.feardc.net:3330" << endl
+                 << "    Example : -P stratum+tls://account%2e121.miner1:x@pool.feardc.net:3331" << endl
                  << "    (In Windows backslashes are not needed)" << endl
                  << endl
                  << endl

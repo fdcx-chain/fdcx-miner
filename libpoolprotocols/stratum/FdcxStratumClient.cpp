@@ -57,8 +57,8 @@ void FdcxStratumClient::connect()
 
     if (m_worker.empty())
     {
-        cwarn << "stratum mining needs a payout address as the username: "
-                 "-P stratum+tcp://<FDCX address>@host:port";
+        cwarn << "stratum mining needs a payout address as the username: -P " << m_conn->Scheme()
+              << "://<FDCX address>@host:port";
         m_connecting.store(false, std::memory_order_relaxed);
         disconnect();
         return;

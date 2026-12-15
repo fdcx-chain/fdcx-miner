@@ -69,7 +69,8 @@ FDCXMINER_EXPORT void FDCXMINER_CALL fdcxminer_set_log(fdcxminer_log_t log);
 FDCXMINER_EXPORT int FDCXMINER_CALL fdcxminer_devices(char* buffer, int size);
 
 /* Starts mining.
-   pool: stratum+tcp://<address>[.<worker>]@host:port or gbt://user:password@host:port
+   pool: stratum+tls://<address>[.<worker>]@host:port (TLS, the certificate is checked against the
+         root certificates of the system), stratum+tcp:// (plain) or gbt://user:password@host:port
    wallet: payout address for gbt:// solo mining, empty for a pool
    devices: GPU indexes of fdcxminer_devices separated by commas, empty takes every GPU with own memory
    lowcpu: 1 sleeps to the kernel time between launches (about 6% CPU), 0 runs them back-to-back (one CPU core)

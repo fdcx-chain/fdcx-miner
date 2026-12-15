@@ -49,7 +49,7 @@ if(WIN32)
 	target_sources(${EXECUTABLE} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/fdcxminer.rc)
 endif()
 
-target_link_libraries(${EXECUTABLE} PRIVATE core poolprotocols devcore Boost::system Boost::thread)
+target_link_libraries(${EXECUTABLE} PRIVATE core poolprotocols devcore Boost::system Boost::thread OpenSSL::Crypto)
 
 if(MINGW)
 	# one file without MinGW runtime libraries next to it

@@ -31,6 +31,8 @@
 
 #include "FdcxAddress.h"
 
+#include <openssl/crypto.h>
+
 #if API_CORE
 #include <libapicore/ApiServer.h>
 #include <regex>
@@ -1156,6 +1158,7 @@ int main(int argc, char** argv)
          << endl
          << "fdcxminer " << bi->project_version << endl
          << "Build: " << bi->system_name << "/" << bi->build_type << "/" << bi->compiler_id << endl
+         << "TLS: OpenSSL " << OpenSSL_version(OPENSSL_VERSION_STRING) << endl
          << endl;
 
     if (argc < 2)

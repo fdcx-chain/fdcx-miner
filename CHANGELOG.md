@@ -9,6 +9,12 @@ GPL-3.0). This file records what the FDCX fork adds, changes, and removes; upstr
 own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0).
 
 
+## [0.21.2] - 2026-12-17
+
+### Changed
+- Pool messages are printed as one line without control characters
+
+
 ## [0.21.1] - 2026-12-15
 
 ### Added

@@ -397,16 +397,31 @@ void FdcxStratumClient::sendAuthorize()
          "\"]}");
 }
 
+namespace
+{
+// Text from the pool as one printable line of at most max bytes: control characters (line breaks,
+// terminal escapes) become spaces.
+string poolText(string text, size_t max)
+{
+    for (char& ch : text)
+        if (static_cast<unsigned char>(ch) < 0x20 || ch == 0x7f)
+            ch = ' ';
+    if (text.size() > max)
+        text.resize(max);
+    return text;
+}
+}  // namespace
+
 void FdcxStratumClient::processLine(const std::string& line)
 {
     if (g_logOptions & LOG_JSON)
-        cnote << " << " << line;
+        cnote << " << " << poolText(line, line.size());
 
     Json::Value jMsg;
     Json::Reader jRdr;
     if (!jRdr.parse(line, jMsg))
     {
-        cwarn << "Non-JSON line from pool: " << line;
+        cwarn << "Non-JSON line from pool: " << poolText(line, 200);
         return;
     }
 
@@ -465,12 +480,7 @@ string shareRejectReason(const Json::Value& jRes, bool& stale)
 
     if (code)
         text = to_string(code) + " " + text;
-    for (char& ch : text)  // one line, whatever the pool sent
-        if (static_cast<unsigned char>(ch) < 0x20)
-            ch = ' ';
-    if (text.size() > 200)
-        text.resize(200);
-    return text;
+    return poolText(text, 200);  // one line, whatever the pool sent
 }
 }  // namespace
 
@@ -551,9 +561,9 @@ void FdcxStratumClient::processNotification(const std::string& method, Json::Val
     else if (method == "client.show_message")
     {
         // Free-text notice from the pool (block-solve broadcasts, and the FDCX
-        // live earnings estimate when the pool has "sendestimate" on). Print it.
+        // live earnings estimate when the pool has "sendestimate" on). Print it as one line.
         if (jParams.isArray() && jParams.size() >= 1 && jParams[0u].isString())
-            cnote << FdcxYellow << "<pool> " << jParams[0u].asString() << FdcxReset;
+            cnote << FdcxYellow << "<pool> " << poolText(jParams[0u].asString(), 300) << FdcxReset;
     }
     // mining.ping etc. are ignored.
 }
@@ -564,7 +574,7 @@ void FdcxStratumClient::handleSubscribeResult(Json::Value& jResult)
     std::string enonce1 = jResult.get(Json::ArrayIndex(1), "").asString();
     m_extraNonce1 = fromHexStr(enonce1);
     m_extraNonce2Size = jResult.get(Json::ArrayIndex(2), 0).asUInt();
-    cnote << "Subscribed: extranonce1=" << enonce1 << " extranonce2_size=" << m_extraNonce2Size;
+    cnote << "Subscribed: extranonce1=" << poolText(enonce1, 64) << " extranonce2_size=" << m_extraNonce2Size;
 }
 
 void FdcxStratumClient::handleSetDifficulty(double diff)

@@ -2,9 +2,9 @@
     FdcxSoloClient - Bitcoin getblocktemplate/submitblock solo client for FDCX.
     Part of fdcx-miner (GPL-3.0), Copyright (c) 2026 FearDC Team.
 
-    Polls the node's getblocktemplate, assembles a coinbase-only block
-    (BIP34 height + payout scriptPubKey) and 80-byte header, and feeds it to the
-    Farm as a WorkPackage. On a solution it rebuilds the block and submitblock's it.
+    Polls the node's getblocktemplate, assembles a block of a coinbase (BIP34 height + payout
+    scriptPubKey + witness commitment) and the template's transactions, with its 80-byte header,
+    and feeds it to the Farm as a WorkPackage. On a solution it rebuilds the block and submitblock's it.
     Async HTTP JSON-RPC transport over Boost.Asio (no libcurl).
 */
 #pragma once
@@ -67,7 +67,6 @@ private:
     dev::fdcx::WorkPackage m_current;
     std::string m_lastPrevHash;             // detect new block to mine on
     std::string m_lastSubmittedJob;         // submit only one block per job (low-diff flood guard)
-    std::string m_lastFeeWarn;              // block and fees of the last fee warning, printed once each
     uint32_t m_extranonce = 0;
     bool m_rollWork = false;                // next template builds a job even when nothing changed
     std::chrono::steady_clock::time_point m_lastBuild;

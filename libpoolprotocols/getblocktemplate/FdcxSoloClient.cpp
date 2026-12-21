@@ -360,68 +360,131 @@ void FdcxSoloClient::buildWork(Json::Value& tmpl)
         cwarn << "getblocktemplate: malformed fields";
         return;
     }
-    if (tmpl.isMember("transactions") && tmpl["transactions"].isArray() &&
-        tmpl["transactions"].size() > 0)
-    {
-        // coinbasevalue holds the fees of every template transaction; a coinbase-only block may pay
-        // only the subsidy, else the node refuses it (bad-cb-amount)
-        long long fees = 0;
-        for (const auto& tx : tmpl["transactions"])
-            fees += tx.get("fee", 0).asInt64();
-        if (fees < 0 || fees > cbval)
-        {
-            cwarn << "getblocktemplate: transaction fees " << fees << " do not fit coinbasevalue " << cbval;
-            return;
-        }
-        cbval -= fees;
-        // every poll returns the same template until a block or transaction comes, warn once per change
-        std::string feeWarn = prevhash + ":" + std::to_string(tmpl["transactions"].size()) + ":" +
-                              std::to_string(fees);
-        if (feeWarn != m_lastFeeWarn)
-        {
-            m_lastFeeWarn = feeWarn;
-            cwarn << "Template has " << tmpl["transactions"].size()
-                  << " transaction(s); this solo client mines coinbase-only blocks, their fees ("
-                  << fees << " fearcents) stay with the next block.";
-        }
-    }
-
     // Only emit new work on a new block to mine on, after a refresh interval (keeps the
-    // timestamp fresh and re-rolls extranonce without restarting the nonce sweep each poll),
-    // or when the miners searched all nonces of the job (rollWork).
+    // timestamp fresh, re-rolls extranonce and takes in new transactions without restarting
+    // the nonce sweep each poll), or when the miners searched all nonces of the job (rollWork).
     auto now = std::chrono::steady_clock::now();
     bool newBlock = (prevhash != m_lastPrevHash);
     bool stale = std::chrono::duration_cast<std::chrono::seconds>(now - m_lastBuild).count() >= 20;
     if (!newBlock && !stale && !m_rollWork && (bool)m_current)
         return;
+
+    // transactions of the template, in its order (a transaction comes after the ones it spends);
+    // coinbasevalue is the subsidy plus all their fees
+    std::vector<std::array<uint8_t, 32>> txids;  // internal byte order, for the merkle root
+    std::vector<uint8_t> txData;                 // as the block holds them, with witness
+    const Json::Value& txs = tmpl["transactions"];
+    if (!txs.isNull() && !txs.isArray())
+    {
+        cwarn << "getblocktemplate: malformed transactions";
+        return;
+    }
+    for (const auto& tx : txs)
+    {
+        std::string data = tx.get("data", "").asString();
+        std::string txid = tx.get("txid", "").asString();
+        if (txid.size() != 64 || data.empty() || data.size() % 2 ||
+            data.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos ||
+            txid.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+        {
+            cwarn << "getblocktemplate: malformed transaction";
+            return;
+        }
+        auto id = fromHexStr(txid);
+        std::array<uint8_t, 32> le;
+        for (int i = 0; i < 32; i++)
+            le[i] = id[31 - i];  // display (big-endian) -> internal little-endian
+        txids.push_back(le);
+        auto raw = fromHexStr(data);
+        txData.insert(txData.end(), raw.begin(), raw.end());
+    }
+
+    // witness commitment output of the node (BIP141), made with the witness reserved value of 32 zero bytes
+    std::vector<uint8_t> commitment;
+    if (tmpl.isMember("default_witness_commitment"))
+    {
+        std::string c = tmpl["default_witness_commitment"].asString();
+        if (c.empty() || c.size() % 2 || c.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
+        {
+            cwarn << "getblocktemplate: malformed default_witness_commitment";
+            return;
+        }
+        commitment = fromHexStr(c);
+    }
     m_rollWork = false;
 
     uint32_t bits = (uint32_t)strtoul(bitsHex.c_str(), nullptr, 16);
     auto tgtBE = fromHexStr(targetHex);  // 32 bytes big-endian
 
-    // coinbase (v2, coinbase-only, pre-segwit): 1 null input, 1 output to the payout script.
-    std::vector<uint8_t> cb;
-    putU32LE(cb, 2);
-    putVarint(cb, 1);
+    // coinbase (v2): 1 null input, output to the payout script, then the witness commitment
+    // output. Without witness for its txid; the block holds it with the witness reserved value.
+    std::vector<uint8_t> cbIn;
+    putVarint(cbIn, 1);
     for (int i = 0; i < 32; i++)
-        cb.push_back(0);
-    putU32LE(cb, 0xffffffff);
+        cbIn.push_back(0);
+    putU32LE(cbIn, 0xffffffff);
     std::vector<uint8_t> ss;
     auto hb = encodeBip34Height(height);
     ss.insert(ss.end(), hb.begin(), hb.end());
     ss.push_back(0x04);
     putU32LE(ss, m_extranonce);
-    putVarint(cb, ss.size());
-    cb.insert(cb.end(), ss.begin(), ss.end());
-    putU32LE(cb, 0xffffffff);
-    putVarint(cb, 1);
-    putI64LE(cb, (int64_t)cbval);
-    putVarint(cb, m_coinbaseScript.size());
-    cb.insert(cb.end(), m_coinbaseScript.begin(), m_coinbaseScript.end());
+    putVarint(cbIn, ss.size());
+    cbIn.insert(cbIn.end(), ss.begin(), ss.end());
+    putU32LE(cbIn, 0xffffffff);
+    putVarint(cbIn, commitment.empty() ? 1 : 2);
+    putI64LE(cbIn, (int64_t)cbval);
+    putVarint(cbIn, m_coinbaseScript.size());
+    cbIn.insert(cbIn.end(), m_coinbaseScript.begin(), m_coinbaseScript.end());
+    if (!commitment.empty())
+    {
+        putI64LE(cbIn, 0);
+        putVarint(cbIn, commitment.size());
+        cbIn.insert(cbIn.end(), commitment.begin(), commitment.end());
+    }
+
+    std::vector<uint8_t> cb;  // without witness
+    putU32LE(cb, 2);
+    cb.insert(cb.end(), cbIn.begin(), cbIn.end());
     putU32LE(cb, 0);
 
-    uint8_t merkle[32];
-    dsha256(cb.data(), cb.size(), merkle);
+    std::vector<uint8_t> blockTxs;
+    putVarint(blockTxs, 1 + txids.size());
+    if (commitment.empty())
+        blockTxs.insert(blockTxs.end(), cb.begin(), cb.end());
+    else
+    {
+        putU32LE(blockTxs, 2);
+        blockTxs.push_back(0x00);  // segwit marker and flag
+        blockTxs.push_back(0x01);
+        blockTxs.insert(blockTxs.end(), cbIn.begin(), cbIn.end());
+        putVarint(blockTxs, 1);  // witness of the input: one item, the 32-byte reserved value
+        putVarint(blockTxs, 32);
+        for (int i = 0; i < 32; i++)
+            blockTxs.push_back(0);
+        putU32LE(blockTxs, 0);
+    }
+    blockTxs.insert(blockTxs.end(), txData.begin(), txData.end());
+
+    // merkle root over the txids, coinbase first; an odd level pairs its last hash with itself
+    std::vector<std::array<uint8_t, 32>> level;
+    level.emplace_back();
+    dsha256(cb.data(), cb.size(), level[0].data());
+    level.insert(level.end(), txids.begin(), txids.end());
+    while (level.size() > 1)
+    {
+        if (level.size() % 2)
+            level.push_back(level.back());
+        std::vector<std::array<uint8_t, 32>> up(level.size() / 2);
+        for (size_t i = 0; i < up.size(); i++)
+        {
+            uint8_t pair[64];
+            memcpy(pair, level[2 * i].data(), 32);
+            memcpy(pair + 32, level[2 * i + 1].data(), 32);
+            dsha256(pair, 64, up[i].data());
+        }
+        level.swap(up);
+    }
+    const uint8_t* merkle = level[0].data();
 
     // 80-byte header (nonce left zero; the miner fills it).
     std::array<uint8_t, 80> hdr{};
@@ -444,7 +507,7 @@ void FdcxSoloClient::buildWork(Json::Value& tmpl)
     wp.header = h256{jobid, h256::ConstructFromPointer};
     wp.job = wp.header.hex();
     wp.header80 = hdr;
-    wp.coinbase = cb;
+    wp.blockTxs = std::move(blockTxs);
     wp.boundary = h256("0x" + targetHex);
     wp.startNonce = 0;
     wp.block = (int)height;
@@ -472,14 +535,13 @@ void FdcxSoloClient::submitSolution(const Solution& solution)
         return;
     m_lastSubmittedJob = solution.work.job;
 
-    // Rebuild the block: header (with the winning nonce) + txcount(1) + coinbase.
+    // Rebuild the block: header (with the winning nonce) + transaction count and transactions.
     std::array<uint8_t, 80> hdr = solution.work.header80;
     uint32_t nonce = (uint32_t)solution.nonce;
     hdr[76] = nonce; hdr[77] = nonce >> 8; hdr[78] = nonce >> 16; hdr[79] = nonce >> 24;
 
     std::vector<uint8_t> block(hdr.begin(), hdr.end());
-    putVarint(block, 1);
-    block.insert(block.end(), solution.work.coinbase.begin(), solution.work.coinbase.end());
+    block.insert(block.end(), solution.work.blockTxs.begin(), solution.work.blockTxs.end());
 
     std::string params = "[\"" + toHexStr(block.data(), block.size()) + "\"]";
     send(rpcRequest("submitblock", params));

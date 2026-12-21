@@ -9,6 +9,12 @@ GPL-3.0). This file records what the FDCX fork adds, changes, and removes; upstr
 own version history is preserved verbatim at the bottom (FDCX forked at v0.19.0).
 
 
+## [0.21.3] - 2026-12-21
+
+### Changed
+- Solo mining (`gbt://`) puts the waiting transactions of the node into its blocks and gets their fees, as the pool does
+
+
 ## [0.21.2] - 2026-12-17
 
 ### Changed
